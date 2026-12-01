@@ -673,6 +673,7 @@ section.sc{margin-bottom:clamp(22px,2.8vw,34px);scroll-margin-top:calc(var(--hh,
 .chip.line{background:var(--line-c);border-color:transparent;color:#fff;font-weight:600}
 .chip.off{background:#c0392b;border-color:transparent;color:#fff;font-weight:700}
 .chip.ev{background:#6a4bb8;border-color:transparent;color:#fff;font-weight:600}
+.chip.lowd{background:#e8f4ee;border-color:#b6ddc8;color:#1f7a4d;font-weight:700}
 .lgw{position:relative;margin-left:auto}
 .lgb{border:1px solid var(--line2);background:var(--card);color:var(--txt2);border-radius:999px;
   padding:4px 11px;font-size:12px;cursor:pointer;font-family:inherit}
@@ -1032,8 +1033,10 @@ function chips(it, sec) {
   else if (it.ln) out.push(["0元租赁", "line", "本书也出现在限时 0 元租赁活动页"]);
   if (it.dp > 0) out.push(["-" + (Math.round(it.dp * 10) / 10) + "%", "off",
     "官网现价 " + won(it.p) + (it.rp ? "（原价 " + won(it.rp) + "）" : "") + " · 抓取时折扣，以官网为准"]);
-  if (it.pl && it.p && it.p > 0 && it.p < it.pl) out.push(["收藏史低", "low",
-    "当前收藏价 " + won(it.p) + " 低于档案最低收藏价 " + won(it.pl) + "（" + (it.ple || "") + "）"]);
+  const ld = it.pld || it.hd || 0;
+  if (ld > 0) out.push(["史低 " + ld + "%", "lowd",
+    "已知历史最低价格 " + won(it.pld ? it.pl : it.hp) + "（" + (it.pld ? (it.ple || "") + " 档案" : "历届活动") +
+    "）对应的折扣，不一定等同于现价"]);
   if (it.f && it.f.length) {
     it.f.forEach(c => out.push([META.cz[c] || c, c === sec.code ? "own" : "alt",
       c === sec.code ? "本书在本分类的售卖形式" : "该书另有" + (META.cz[c] || c) + "版"]));
@@ -1057,8 +1060,7 @@ function priceHtml(it) {
       (it.rd ? " · " + it.rd + "天" : "") + "</span>");
   }
   if (state.showLow && !it.pl && !it.hs && it.hp && it.p && it.hp <= it.p) {
-    bits.push('<span class="pb low" title="novel-calendar 记录的历届活动价">历届最低 ' + won(it.hp) +
-      (it.hd ? " · " + it.hd + "%" : "") + "</span>");
+    bits.push('<span class="pb low" title="novel-calendar 记录的历届活动价">历届最低 ' + won(it.hp) + "</span>");
   }
   if (state.showLow && it.pl) {
     const cur = it.plk === "대여" ? (it.rt == null ? null : it.rt) : (it.p == null ? null : it.p);
@@ -1067,8 +1069,7 @@ function priceHtml(it) {
     const hit = (paid && cur < it.pl);
     const tip = "档案最低" + kind + "价 " + won(it.pl) + "（" + (it.ple || "") + " 活动期）";
     bits.push('<span class="pb low' + (hit ? " hit" : "") + '" title="' + tip + '">' +
-      (hit ? kind + "新低 " + won(cur) : kind + "史低 " + won(it.pl)) +
-      (it.pld ? " · " + it.pld + "%" : "") + "</span>");
+      (hit ? kind + "新低 " + won(cur) : kind + "史低 " + won(it.pl)) + "</span>");
   }
   if (!bits.length && (it.n || 0) > 1 && it.stot != null) {
     bits.push('<span class="pb">全卷 ' + won(it.stot) + "</span>");
@@ -1664,11 +1665,11 @@ function buildScaleBar() {
           '<i class="chip line">0元租赁</i><u>来自「限时 0 元租赁」活动</u>' +
           '<i class="chip ev">活动书</i><u>来自「限时折扣活动」</u>' +
           '<i class="chip off">-30%</i><u>当前的折扣比例</u>' +
+          '<i class="chip lowd">史低 30%</i><u>已知历史最低价格对应的折扣，不一定等同于现价</u>' +
           '<b>价格行</b>' +
-          '<i class="pb low hit">新低 ₩x</i><u>现价低于档案里的最低价</u>' +
-          '<i class="pb low">史低 ₩x</i><u>现价正好等于档案最低价</u>' +
+          '<i class="pb low hit">新低 ₩x</i><u>现价低于已知历史最低价</u>' +
+          '<i class="pb low">史低 ₩x</i><u>现价正好等于已知历史最低价</u>' +
           '<i class="pb low">历届最低 ₩x</i><u>novel-calendar 记录的活动价（灰色，仅作参考）</u>' +
-          '<u class="note">「档案」指的是我们抓到的 2025.12–2026.12 六场活动，不等于官方全量历史最低。</u>' +
         "</div></div></div>";
 
   function repaint() {
