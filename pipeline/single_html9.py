@@ -446,6 +446,10 @@ for s_ in secs:
             it_["ple"] = EV_DATE.get(nc_["ev"], nc_["ev"])
             if nc_.get("dp"):
                 it_["pld"] = nc_["dp"]
+            else:
+                _base = it_.get("rp") if kd == "소장" else it_.get("rtp")
+                if _base and _base > it_["pl"]:
+                    it_["plp"] = int(round(100.0 * (_base - it_["pl"]) / _base))
             low_hit += 1
             break
 hd_hit = 0
@@ -461,6 +465,10 @@ if NC3:
             it_["hd"] = _dp
             it_["hp"] = _pr
             it_["hk"] = _kd or ""
+            if not _dp:
+                _b2 = it_.get("rtp") if (_kd == "대여") else it_.get("rp")
+                if _b2 and _b2 > _pr:
+                    it_["hdp"] = int(round(100.0 * (_b2 - _pr) / _b2))
             if "총 " in (v_[4] or "") or "세트" in (v_[4] or ""):
                 it_["hs"] = 1
             if _ct:
@@ -1033,10 +1041,13 @@ function chips(it, sec) {
   else if (it.ln) out.push(["0元租赁", "line", "本书也出现在限时 0 元租赁活动页"]);
   if (it.dp > 0) out.push(["-" + (Math.round(it.dp * 10) / 10) + "%", "off",
     "官网现价 " + won(it.p) + (it.rp ? "（原价 " + won(it.rp) + "）" : "") + " · 抓取时折扣，以官网为准"]);
-  const ld = it.pld || it.hd || 0;
-  if (ld > 0) out.push(["史低 " + ld + "%", "lowd",
-    "已知历史最低价格 " + won(it.pld ? it.pl : it.hp) + "（" + (it.pld ? (it.ple || "") + " 档案" : "历届活动") +
-    "）对应的折扣，不一定等同于现价"]);
+  let ldk = "", ldp = 0, ldpz = null, lds = "";
+  if (it.pl) { ldk = it.plk === "대여" ? "租赁" : "收藏"; ldp = it.pld || it.plp || 0; ldpz = it.pl; lds = (it.ple || "") + " 档案"; }
+  else if (it.hp) { ldk = it.hk === "대여" ? "租赁" : "收藏"; ldp = it.hd || it.hdp || 0; ldpz = it.hp; lds = "历届活动"; }
+  if (ldk && ldp > 0) out.push([ldk + "史低 " + ldp + "%", "lowd",
+    "已知历史最低" + ldk + "价 " + won(ldpz) + "（" + lds + "），不一定等同于现价"]);
+  else if (ldk) out.push([ldk + "史低 " + won(ldpz), "lowd",
+    "已知历史最低" + ldk + "价（" + lds + "），官网当时未标折扣率，不一定等同于现价"]);
   if (it.f && it.f.length) {
     it.f.forEach(c => out.push([META.cz[c] || c, c === sec.code ? "own" : "alt",
       c === sec.code ? "本书在本分类的售卖形式" : "该书另有" + (META.cz[c] || c) + "版"]));
@@ -1665,7 +1676,8 @@ function buildScaleBar() {
           '<i class="chip line">0元租赁</i><u>来自「限时 0 元租赁」活动</u>' +
           '<i class="chip ev">活动书</i><u>来自「限时折扣活动」</u>' +
           '<i class="chip off">-30%</i><u>当前的折扣比例</u>' +
-          '<i class="chip lowd">史低 30%</i><u>已知历史最低价格对应的折扣，不一定等同于现价</u>' +
+          '<i class="chip lowd">租赁史低 30%</i><u>已知历史最低租赁价对应的折扣，不一定等同于现价</u>' +
+          '<i class="chip lowd">收藏史低 30%</i><u>已知历史最低收藏价对应的折扣，同上</u>' +
           '<b>价格行</b>' +
           '<i class="pb low hit">新低 ₩x</i><u>现价低于已知历史最低价</u>' +
           '<i class="pb low">史低 ₩x</i><u>现价正好等于已知历史最低价</u>' +
