@@ -216,6 +216,21 @@ if os.path.exists(EVF):
         secs.append(sec)
     if fan_e is not None:
         fan_e["n"] = len(fan_e["items"])
+
+# ---- 活动新书中文译名（trans_ev.json: b_id -> 中文名）----
+TREV = _pick("trans_ev.json", os.path.join(os.path.dirname(os.path.abspath(__file__)), "trans_ev.json"))
+if os.path.exists(TREV):
+    _tz_map = json.load(open(TREV, encoding="utf-8"))
+    _zfill = 0
+    for _sc in secs:
+        for _it in _sc["items"]:
+            if (_it.get("z") or "").strip():
+                continue
+            _zh = _tz_map.get(str(_it.get("b")))
+            if _zh:
+                _it["z"] = _zh
+                _zfill += 1
+    print("zfill", _zfill)
     print("活动 101161:", len(_ev), "册，并入文字类补充", ev_added,
           "| 已结束" if EV_CLOSED else "| 进行中", "| 隐藏" if EV_HIDE else "")
 
@@ -778,7 +793,7 @@ body.nogo .acts .go{display:none}
 .bk button{flex:1;font-size:11.5px;padding:5px 0;border:1px solid var(--line2);background:var(--card);
   border-radius:6px;cursor:pointer;color:var(--dim)}
 .bk button:hover{color:var(--acc);border-color:#bcd0f2}
-.sub2 .warn{color:#b4441f;font-weight:600}
+.sub2 .warn{color:#a97d5f;font-weight:500;font-size:10.5px}
 </style>
 </head>
 <body>
@@ -961,8 +976,8 @@ function chips(it, sec) {
   else if (it.ln) out.push(["0元租赁", "line", "本书也出现在限时 0 元租赁活动页"]);
   if (it.dp > 0) out.push(["-" + (Math.round(it.dp * 10) / 10) + "%", "off",
     "官网现价 " + won(it.p) + (it.rp ? "（原价 " + won(it.rp) + "）" : "") + " · 抓取时折扣，以官网为准"]);
-  if (it.pl && it.p && it.p <= it.pl) out.push(["史低", "low",
-    "当前价 " + won(it.p) + " 不高于档案最低价 " + won(it.pl) + "（" + (it.ple || "") + "）"]);
+  if (it.pl && it.p && it.p > 0 && it.p < it.pl) out.push(["收藏史低", "low",
+    "当前收藏价 " + won(it.p) + " 低于档案最低收藏价 " + won(it.pl) + "（" + (it.ple || "") + "）"]);
   if (it.f && it.f.length) {
     it.f.forEach(c => out.push([META.cz[c] || c, c === sec.code ? "own" : "alt",
       c === sec.code ? "本书在本分类的售卖形式" : "该书另有" + (META.cz[c] || c) + "版"]));
@@ -987,11 +1002,12 @@ function priceHtml(it) {
   }
   if (state.showLow && it.pl) {
     const cur = it.plk === "대여" ? (it.rt == null ? null : it.rt) : (it.p == null ? null : it.p);
-    const hit = (cur != null && cur <= it.pl);
-    const newlow = (cur != null && cur < it.pl);
-    const tip = (it.plk === "대여" ? "档案最低租赁价 " : "档案最低收藏价 ") + won(it.pl) + "（" + (it.ple || "") + " 活动期）";
+    const kind = (it.plk === "대여" ? "租赁" : "收藏");
+    const paid = (cur != null && cur > 0);
+    const hit = (paid && cur < it.pl);
+    const tip = "档案最低" + kind + "价 " + won(it.pl) + "（" + (it.ple || "") + " 活动期）";
     bits.push('<span class="pb low' + (hit ? " hit" : "") + '" title="' + tip + '">' +
-      (newlow ? "新低 " + (cur === 0 ? "免费" : won(cur)) : hit ? "史低 " + (cur === 0 ? "免费" : won(cur)) : "史低 " + won(it.pl)) + "</span>");
+      (hit ? kind + "史低 " + won(cur) : kind + "史低 " + won(it.pl)) + "</span>");
   }
   if (!bits.length && (it.n || 0) > 1 && it.stot != null) {
     bits.push('<span class="pb">全卷 ' + won(it.stot) + "</span>");
@@ -1206,7 +1222,7 @@ function plCur(it) {
   if (!it.pl) return null;
   return it.plk === "대여" ? (it.rt == null ? null : it.rt) : (it.p == null ? null : it.p);
 }
-function isLow(it) { const c = plCur(it); return c != null && c <= it.pl; }
+function isLow(it) { const c = plCur(it); return c != null && c > 0 && c < it.pl; }
 function applyScope(list) {
   if (state.scope === "dl") return list.filter(isDisc);
   if (state.scope === "low") return list.filter(isLow);
@@ -1224,8 +1240,9 @@ function paintMain(q) {
       list = order(list);
       if (!list.length) { lastG = sec.g; continue; }
       if (sec.g !== lastG) {
+        if (lastG) html += "</div>";
         const gm = META.gm[sec.g] || {};
-        html += '<div class="ghead"><h1>' + esc(sec.g) + '</h1><div class="k">' + esc(sec.gkor) + "</div>" +
+        html += '<div class="gwrap" data-g="' + esc(sec.g) + '"><div class="ghead"><h1>' + esc(sec.g) + '</h1><div class="k">' + esc(sec.gkor) + "</div>" +
           (gm.desc ? '<div class="d">' + esc(gm.desc) + (gm.url ? '<br><a href="' + gm.url + '" target="_blank" rel="noopener">' + esc(gm.link) + " ↗</a>" : "") + "</div>" : "") +
           "</div>";
         lastG = sec.g;
@@ -1233,9 +1250,25 @@ function paintMain(q) {
       html += sectionHtml(sec, list);
       shown += list.length;
     }
+    if (lastG) html += "</div>";
     if (!shown) html = '<div class="empty" style="padding:60px 0;text-align:center">没有匹配的作品。换个词，或在左侧勾选更多分类。</div>';
   }
   mainEl.innerHTML = html;
+  state.shownMain = shown;
+}
+
+function syncSel() {
+  const wraps = mainEl.querySelectorAll(".gwrap");
+  let shown = 0;
+  for (const w of wraps) {
+    let any = 0;
+    for (const el of w.querySelectorAll(".sc")) {
+      const on = state.sel.has(el.id.slice(4));
+      if (on) { el.style.display = ""; any += 1; } else el.style.display = "none";
+    }
+    w.style.display = any ? "" : "none";
+    if (any) shown += any;
+  }
   state.shownMain = shown;
 }
 
@@ -1286,7 +1319,8 @@ document.getElementById("toc").addEventListener("change", e => {
   const cb = e.target.closest("input[data-key]");
   if (!cb) return;
   if (cb.checked) state.sel.add(cb.dataset.key); else state.sel.delete(cb.dataset.key);
-  apply(); saveLater();
+  if (mainEl.dataset.painted === "1") syncSel(); else apply();
+  saveLater();
 });
 document.getElementById("toc").addEventListener("click", e => {
   const lab = e.target.closest(".sub");
@@ -1299,7 +1333,7 @@ document.getElementById("toc").addEventListener("click", e => {
   if (!state.sel.has(k)) { state.sel.add(k); if (box) box.checked = true; dirty = true; }
   if (state.favOnly) { state.favOnly = false; state.pick.clear(); dirty = true; }
   document.body.classList.remove("toc-open");
-  if (dirty) { apply(); saveLater(); }
+  if (dirty) { if (mainEl.dataset.painted === "1" && state.favOnly === false) syncSel(); else apply(); saveLater(); }
   // 等抽屉收起、布局稳定后再定位；两帧加一次延时校正
   const go = () => {
     const el = document.getElementById("sec-" + k);
