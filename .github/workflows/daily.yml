@@ -75,6 +75,27 @@ jobs:
           print("stamp =", m.group(1))
           PY
 
+      - name: 备份上一版到 main/backup（只留最近 3 份）
+        run: |
+          git config user.name "ridi-bot"
+          git config user.email "ridi-bot@users.noreply.github.com"
+          mkdir -p backup
+          STAMP=$(date -u +%Y%m%d-%H%M)
+          if curl -sfL --max-time 60 "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/pages/index.html" -o "backup/index-${STAMP}.html"; then
+            echo "saved backup/index-${STAMP}.html ($(wc -c < "backup/index-${STAMP}.html") bytes)"
+            ls -1t backup/index-*.html | tail -n +4 | xargs -r rm -f
+            git add backup
+            if git diff --cached --quiet; then
+              echo "backup unchanged, skip commit"
+            else
+              git commit -q -m "backup ${STAMP} [skip ci]"
+              git push -q origin HEAD:main
+              echo "backup committed to main"
+            fi
+          else
+            echo "no previous page found, skip backup"
+          fi
+
       - name: 推送首页到 pages 分支（单次提交，不留历史）
         run: |
           git config user.name "ridi-bot"
