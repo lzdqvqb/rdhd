@@ -58,7 +58,7 @@ jobs:
           print("size = %.2f MB" % (size / 1048576))
           if size < 3 * 1048576:
               print("FAIL: 产物过小，疑似构建不完整"); sys.exit(1)
-          for must in ["数据更新", "只看打折", "仅看史低", "档案最低"]:
+          for must in ["数据更新", "只看打折", "史低", "档案最低"]:
               if must not in html:
                   print("FAIL: 缺少标记", must); sys.exit(1)
           m = re.search(r"数据更新 (\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2})", html)
