@@ -153,6 +153,61 @@ for key, grp, gkor, gk, mid, name, kcat in LINE_SPEC:
     secs.append({"key": key, "g": grp, "gk": gk, "gkor": gkor, "mid": mid, "name": name,
                  "kor": kcat, "code": "", "eid": 100832, "n": len(items), "items": items})
 
+# ---- 活动 101161：2026 대여 피날레（按折扣档分组，同时并入文字类）----
+EVF = _pick("ev101161.json", os.path.join(os.path.dirname(os.path.abspath(__file__)), "ev101161.json"))
+if os.path.exists(EVF):
+    _ev = json.load(open(EVF, encoding="utf-8"))
+    _ev = [x for x in _ev if x.get("sub") != "테스트"]
+    EV_MID = "[最高 90% 折扣] 2026 租赁收官"
+    EV_KEY = "ev161"
+    EV_BUCKETS = [(90, "90% 折扣"), (80, "80% 折扣"), (70, "70% 折扣"),
+                  (60, "60% 折扣"), (50, "50% 折扣"), (1, "50% 以下")]
+    _buckets = {k: [] for k, _ in EV_BUCKETS}
+    for x in _ev:
+        d_ = x.get("rd") or 0
+        for k, _ in EV_BUCKETS:
+            if d_ >= k:
+                _buckets[k].append(x)
+                break
+    ev_added = 0
+    fan_e = next((x for x in secs if x["key"] == "fan_e"), None)
+    have = {it.get("b") for x in secs for it in x["items"] if x.get("b")}
+    have_t = {norm(it.get("t") or "") for x in secs for it in x["items"]}
+    for k, label in EV_BUCKETS:
+        arr = _buckets[k]
+        if not arr:
+            continue
+        items = []
+        for x in arr:
+            bid = str(x["b"])
+            it = {"b": bid, "t": x.get("t") or "", "z": "", "a": x.get("a") or "",
+                  "f": ["奇幻"], "r": str(x.get("r") or "").strip() or "",
+                  "rc": x.get("rc")}
+            if x.get("p"):
+                it["p"] = x["p"]
+            if x.get("pd"):
+                it["dp"] = x["pd"]
+            if x.get("rt") is not None:
+                it["rt"] = x["rt"]
+            if x.get("rd"):
+                it["rtd"] = x["rd"]
+            items.append(it)
+            if bid not in have and norm(x.get("t")) not in have_t and fan_e is not None:
+                fan_e["items"].append({"b": bid, "t": x.get("t") or "", "z": "", "a": x.get("a") or "",
+                                       "f": ["奇幻"], "r": str(x.get("r") or "").strip() or "",
+                                       "rc": x.get("rc"), "ev161": 1})
+                have.add(bid)
+                have_t.add(norm(x.get("t")))
+                ev_added += 1
+        items.sort(key=lambda i: -(i.get("rtd") or 0))
+        secs.append({"key": "%s_%d" % (EV_KEY, k), "g": "限时 0 元租赁",
+                     "gk": "line", "gkor": "웹소설 0원 대여", "mid": EV_MID,
+                     "name": label, "kor": label, "code": "", "eid": 101161,
+                     "n": len(items), "items": items})
+    if fan_e is not None:
+        fan_e["n"] = len(fan_e["items"])
+    print("活动 101161:", len(_ev), "册，并入文字类补充", ev_added)
+
 # 分卷价格（series.json：n 卷数 / smin,smax 单卷区间 / stot,sreg 全卷现价与原价）
 SERF = _pick("series.json", os.path.join(os.path.dirname(os.path.abspath(__file__)), "series.json"))
 SERIES = json.load(open(SERF, encoding="utf-8")) if os.path.exists(SERF) else {}
@@ -226,12 +281,18 @@ if os.path.exists(NCF):
     for r_ in _nc.get("rows", []):
         if not r_.get("price"):
             continue
-        k_ = norm(r_["t"])
+        bg_ = r_.get("badges") or []
+        if "세트" in bg_:          # 套装价与单卷价不可比，直接排除
+            continue
+        kind_ = "대여" if "대여" in bg_ else ("소장" if "소장" in bg_ else None)
+        if not kind_:
+            continue
+        k_ = norm(r_["t"]) + "#" + kind_
         slot = NC.setdefault(k_, {"p": r_["price"], "ev": r_["ev"], "dp": r_.get("dp"),
-                                  "bg": r_.get("badges") or [], "a": norm(r_["a"])})
+                                  "bg": bg_, "a": norm(r_["a"]), "k": kind_})
         if r_["price"] < slot["p"]:
             slot.update({"p": r_["price"], "ev": r_["ev"], "dp": r_.get("dp"),
-                         "bg": r_.get("badges") or [], "a": norm(r_["a"])})
+                         "bg": bg_, "a": norm(r_["a"]), "k": kind_})
 
 NORM_LOOSE = re.compile(r"개정판|완전판|외전|합본|특별판|무삭제|19금|\s|\[|\]|\(|\)|（|）|\||·|:|-")
 def _loose(x):
@@ -298,13 +359,22 @@ for s_ in secs:
                 if fv.get("smax"):
                     it_["smax"] = fv["smax"]
                 fill_s += 1
-        nc_ = NC.get(norm(it_["t"]))
-        if nc_ and (not it_["a"] or nc_["a"] == norm(it_["a"])):
+        for kd in ("소장", "대여"):
+            nc_ = NC.get(norm(it_["t"]) + "#" + kd)
+            if not nc_:
+                continue
+            if it_["a"] and nc_["a"] != norm(it_["a"]):
+                continue
+            cur_ = it_.get("p") if kd == "소장" else it_.get("rt")
+            if cur_ is None:
+                continue
             it_["pl"] = nc_["p"]
+            it_["plk"] = kd
             it_["ple"] = EV_DATE.get(nc_["ev"], nc_["ev"])
             if nc_.get("dp"):
                 it_["pld"] = nc_["dp"]
             low_hit += 1
+            break
 print("price_hit", price_hit, "low_hit", low_hit, "nc_keys", len(NC), "fill", fill_p, fill_r, fill_s, fill_b)
 
 # ---- 图书区按官方分类拆分：韩国小说 / 其他 ----
@@ -666,6 +736,7 @@ body.nogo .acts .go{display:none}
 .bk button{flex:1;font-size:11.5px;padding:5px 0;border:1px solid var(--line2);background:var(--card);
   border-radius:6px;cursor:pointer;color:var(--dim)}
 .bk button:hover{color:var(--acc);border-color:#bcd0f2}
+.sub2 .warn{color:#b4441f;font-weight:600}
 </style>
 </head>
 <body>
@@ -675,7 +746,7 @@ body.nogo .acts .go{display:none}
     <div class="brand">
       <b><span id="sitetitle">RIDI 2026 年度大降价 · 全分类作品图录</span></b>
       <span class="sub1">메가 마크다운 · 24,298 册 · 18 个分类 · <em>中文译名仅供参考</em></span>
-      <span class="sub2" id="upd">数据更新 __BUILD_STAMP__ · 价格与折扣以官网为准</span>
+      <span class="sub2" id="upd">数据更新 __BUILD_STAMP__ · <b class="warn">非实时更新，价格与折扣可能有误，请以官方售价为准</b></span>
     </div>
     <input id="q" type="search" placeholder="搜韩语原名 / 中文译名 / 作者" autocomplete="off">
   </div>
@@ -735,6 +806,7 @@ body.nogo .acts .go{display:none}
   数据抓取于 2026-12-01 · 共 <b id="totalvis">24,298</b> 册 · 当前视图 <b id="viewname">全部</b><br>
   封面与作品页链接均指向 Ridibooks 官方 CDN · 中文译名仅供参考 · 收藏与阅读位置只保存在本机浏览器
   <div class="disc">声明：本页为非官方的书目检索辅助页面，仅为提供活动购买检索便利，不提供任何内容下载、不涉及任何盈利行为，与 리디주식회사（RIDI Corp.）及其关联方无隶属或合作关系。页面所展示的作品名称、作者、封面、评分等著作权与商标权归原权利人所有；如有权利人提出下架要求，将立即移除相关内容。</div>
+  <div class="disc"><b>时效性说明：</b>本页面为静态快照，<b>并非实时更新</b>；价格、折扣、活动资格都可能在你打开页面的这一刻已经变化，页面内容仅供参考，<b>下单前请以 Ridibooks 官网显示的售价与条款为准</b>。若发现价格与官网不一致，以官网为准。</div>
   <div class="disc"><b>价格与折扣说明：</b>页面中的现价、折扣率与「档案最低价」均为抓取时刻的官方页面快照，活动期间可能随时变动，<b>下单前请以官网页面显示为准</b>。「档案最低价」= 本站历次抓取与公开活动档案中见过的最低价，不等于官方全量历史最低价。</div>
 </footer>
 <script>
@@ -872,12 +944,12 @@ function priceHtml(it) {
       (it.rd ? " · " + it.rd + "天" : "") + "</span>");
   }
   if (state.showLow && it.pl) {
-    const cur = (it.p != null ? it.p : null);
+    const cur = it.plk === "대여" ? (it.rt == null ? null : it.rt) : (it.p == null ? null : it.p);
     const hit = (cur != null && cur <= it.pl);
     const newlow = (cur != null && cur < it.pl);
-    const tip = "档案最低 " + won(it.pl) + "（" + (it.ple || "") + " 活动期）";
+    const tip = (it.plk === "대여" ? "档案最低租赁价 " : "档案最低收藏价 ") + won(it.pl) + "（" + (it.ple || "") + " 活动期）";
     bits.push('<span class="pb low' + (hit ? " hit" : "") + '" title="' + tip + '">' +
-      (newlow ? "新低 " + won(cur) : hit ? "史低 " + won(cur) : "史低 " + won(it.pl)) + "</span>");
+      (newlow ? "新低 " + (cur === 0 ? "免费" : won(cur)) : hit ? "史低 " + (cur === 0 ? "免费" : won(cur)) : "史低 " + won(it.pl)) + "</span>");
   }
   if (!bits.length && (it.n || 0) > 1 && it.stot != null) {
     bits.push('<span class="pb">全卷 ' + won(it.stot) + "</span>");
@@ -1087,7 +1159,11 @@ function order(list) {
 }
 
 function isDisc(it) { return (it.dp || 0) > 0 || (it.rtd || 0) > 0; }
-function isLow(it) { return !!(it.pl && it.p != null && it.p <= it.pl); }
+function plCur(it) {
+  if (!it.pl) return null;
+  return it.plk === "대여" ? (it.rt == null ? null : it.rt) : (it.p == null ? null : it.p);
+}
+function isLow(it) { const c = plCur(it); return c != null && c <= it.pl; }
 function applyScope(list) {
   if (state.scope === "dl") return list.filter(isDisc);
   if (state.scope === "low") return list.filter(isLow);
