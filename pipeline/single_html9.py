@@ -264,6 +264,8 @@ for s_ in secs:
 # ---- 现价 / 折扣 / 档案最低价 ----
 FILLF = _pick("fill5.json", os.path.join(os.path.dirname(os.path.abspath(__file__)), "fill5.json"))
 FILL = json.load(open(FILLF, encoding="utf-8")) if os.path.exists(FILLF) else {}
+FILL7F = _pick("fill7.json", os.path.join(os.path.dirname(os.path.abspath(__file__)), "fill7.json"))
+FILL7 = json.load(open(FILL7F, encoding="utf-8")) if os.path.exists(FILL7F) else {}
 
 PRICEF = os.path.join(os.path.dirname(os.path.abspath(__file__)), "price.json")
 NCF = os.path.join(os.path.dirname(os.path.abspath(__file__)), "nc.json")
@@ -301,6 +303,7 @@ def _loose(x):
 price_hit = 0
 low_hit = 0
 fill_p = fill_r = fill_s = fill_b = 0
+f7_hit = 0
 for s_ in secs:
     for it_ in s_["items"]:
         b_ = it_.get("b")
@@ -359,6 +362,34 @@ for s_ in secs:
                 if fv.get("smax"):
                     it_["smax"] = fv["smax"]
                 fill_s += 1
+        # ---- fill7：按书名回查（换号重上架 / 19금 也在内） ----
+        f7 = FILL7.get(b_) if b_ else None
+        if f7:
+            got = False
+            if it_.get("p") is None and f7.get("p"):
+                it_["p"] = f7["p"]
+                if f7.get("rp") and f7["rp"] > f7["p"]:
+                    it_["rp"] = f7["rp"]
+                got = True
+            if it_.get("rt") is None and f7.get("rt") is not None:
+                it_["rt"] = f7["rt"]
+                if f7.get("rd"):
+                    it_["rd"] = f7["rd"]
+                got = True
+            if it_.get("stot") is None and f7.get("stot"):
+                it_["stot"] = f7["stot"]
+                if f7.get("sreg"):
+                    it_["sreg"] = f7["sreg"]
+                if f7.get("n") and not it_.get("n"):
+                    it_["n"] = f7["n"]
+                if f7.get("smin"):
+                    it_["smin"] = f7["smin"]
+                if f7.get("smax"):
+                    it_["smax"] = f7["smax"]
+                got = True
+            if got:
+                it_["f7"] = 1
+                f7_hit += 1
         for kd in ("소장", "대여"):
             nc_ = NC.get(norm(it_["t"]) + "#" + kd)
             if not nc_:
@@ -375,7 +406,7 @@ for s_ in secs:
                 it_["pld"] = nc_["dp"]
             low_hit += 1
             break
-print("price_hit", price_hit, "low_hit", low_hit, "nc_keys", len(NC), "fill", fill_p, fill_r, fill_s, fill_b)
+print("price_hit", price_hit, "low_hit", low_hit, "nc_keys", len(NC), "fill", fill_p, fill_r, fill_s, fill_b, "f7", f7_hit)
 
 # ---- 图书区按官方分类拆分：韩国小说 / 其他 ----
 _split = []
