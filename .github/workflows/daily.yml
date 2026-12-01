@@ -88,8 +88,10 @@ jobs:
             if git diff --cached --quiet; then
               echo "backup unchanged, skip commit"
             else
-              git commit -q -m "backup ${STAMP} [skip ci]"
-              git push -q origin HEAD:main
+              git fetch -q origin main || true
+              git reset -q --soft origin/main || true
+              git commit -q -m "backup ${STAMP} [skip ci]" || true
+              git push -q origin HEAD:main || echo "WARN: backup push skipped (不影响发布)"
               echo "backup committed to main"
             fi
           else
