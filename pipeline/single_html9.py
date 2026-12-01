@@ -207,6 +207,9 @@ for s_ in secs:
             it_["rc"] = rc_
 
 # ---- 现价 / 折扣 / 档案最低价 ----
+FILLF = _pick("fill5.json", os.path.join(os.path.dirname(os.path.abspath(__file__)), "fill5.json"))
+FILL = json.load(open(FILLF, encoding="utf-8")) if os.path.exists(FILLF) else {}
+
 PRICEF = os.path.join(os.path.dirname(os.path.abspath(__file__)), "price.json")
 NCF = os.path.join(os.path.dirname(os.path.abspath(__file__)), "nc.json")
 PRICE = json.load(open(PRICEF, encoding="utf-8")) if os.path.exists(PRICEF) else {}
@@ -230,8 +233,13 @@ if os.path.exists(NCF):
             slot.update({"p": r_["price"], "ev": r_["ev"], "dp": r_.get("dp"),
                          "bg": r_.get("badges") or [], "a": norm(r_["a"])})
 
+NORM_LOOSE = re.compile(r"개정판|완전판|외전|합본|특별판|무삭제|19금|\s|\[|\]|\(|\)|（|）|\||·|:|-")
+def _loose(x):
+    return NORM_LOOSE.sub("", (x or "").lower())
+
 price_hit = 0
 low_hit = 0
+fill_p = fill_r = fill_s = fill_b = 0
 for s_ in secs:
     for it_ in s_["items"]:
         b_ = it_.get("b")
@@ -246,7 +254,7 @@ for s_ in secs:
                 it_["dp"] = round(float(pv["dp"]), 1)
             if pv.get("cat"):
                 it_["cg"] = pv["cat"][:3]
-            if pv.get("rt"):
+            if pv.get("rt") is not None:
                 it_["rt"] = pv["rt"]
                 if pv.get("rtp") and pv["rtp"] > pv["rt"]:
                     it_["rtp"] = pv["rtp"]
@@ -254,6 +262,42 @@ for s_ in secs:
                     it_["rtd"] = round(float(pv["rtd"]), 1)
                 if pv.get("rd"):
                     it_["rd"] = pv["rd"]
+        # ---- 人工回填：搜索接口补齐缺失价格 / 书号 ----
+        fv = FILL.get(b_) if b_ else None
+        if fv is None and not b_:
+            want = _loose(it_["t"])
+            cand = [v_ for v_ in FILL.values() if _loose(v_.get("t") or "") == want]
+            if len(cand) == 1:
+                fv = cand[0]
+        if fv:
+            if fv.get("b") and not it_.get("b"):
+                it_["b"] = fv["b"]
+                fill_b += 1
+            if it_.get("p") is None and fv.get("p") is not None:
+                it_["p"] = fv["p"]
+                if fv.get("rp") and fv["rp"] > fv["p"]:
+                    it_["rp"] = fv["rp"]
+                if (fv.get("dp") or 0) > 0:
+                    it_["dp"] = fv["dp"]
+                fill_p += 1
+            if it_.get("rt") is None and fv.get("rt") is not None:
+                it_["rt"] = fv["rt"]
+                if fv.get("rtp") and fv["rtp"] > fv["rt"]:
+                    it_["rtp"] = fv["rtp"]
+                if fv.get("rd"):
+                    it_["rd"] = fv["rd"]
+                fill_r += 1
+            if it_.get("stot") is None and fv.get("stot"):
+                it_["stot"] = fv["stot"]
+                if fv.get("sreg"):
+                    it_["sreg"] = fv["sreg"]
+                if fv.get("n") and not it_.get("n"):
+                    it_["n"] = fv["n"]
+                if fv.get("smin"):
+                    it_["smin"] = fv["smin"]
+                if fv.get("smax"):
+                    it_["smax"] = fv["smax"]
+                fill_s += 1
         nc_ = NC.get(norm(it_["t"]))
         if nc_ and (not it_["a"] or nc_["a"] == norm(it_["a"])):
             it_["pl"] = nc_["p"]
@@ -261,7 +305,7 @@ for s_ in secs:
             if nc_.get("dp"):
                 it_["pld"] = nc_["dp"]
             low_hit += 1
-print("price_hit", price_hit, "low_hit", low_hit, "nc_keys", len(NC))
+print("price_hit", price_hit, "low_hit", low_hit, "nc_keys", len(NC), "fill", fill_p, fill_r, fill_s, fill_b)
 
 # ---- 图书区按官方分类拆分：韩国小说 / 其他 ----
 _split = []
@@ -821,9 +865,10 @@ function priceHtml(it) {
     const d = (it.dp || 0) > 0;
     bits.push('<span class="pb' + (d ? " off" : "") + '">收藏 ' + won(it.p) + (d ? " -" + it.dp + "%" : "") + "</span>");
   }
-  if (it.rt) {
+  if (it.rt != null) {
+    const free = it.rt === 0;
     const d = (it.rtd || 0) > 0;
-    bits.push('<span class="pb' + (d ? " off" : "") + '">租赁 ' + won(it.rt) + (d ? " -" + it.rtd + "%" : "") +
+    bits.push('<span class="pb' + (d ? " off" : "") + '">' + (free ? '租赁 <span class="free">免费</span>' : "租赁 " + won(it.rt) + (d ? " -" + it.rtd + "%" : "")) +
       (it.rd ? " · " + it.rd + "天" : "") + "</span>");
   }
   if (state.showLow && it.pl) {
@@ -1270,7 +1315,7 @@ function openLb(k) {
         ' <i class="nw">（' + it.n + " 卷）</i></div>");
     }
   }
-  if (!rows.length && (it.n || 0) > 1 && it.stot != null) {
+  if (it.p == null && (it.n || 0) > 1 && it.stot != null) {
     const dd0 = (it.sreg && it.stot < it.sreg) ? Math.round((1 - it.stot / it.sreg) * 1000) / 10 : 0;
     rows.push('<span class="k">收藏</span><div class="r"><i>全卷</i><b>' + won(it.stot) + "</b>" +
       (dd0 > 0 ? ' <s>' + won(it.sreg) + '</s> <i class="nw">-' + dd0 + "%</i>" : "") +
