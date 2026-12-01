@@ -322,6 +322,18 @@ if os.path.exists(NCF):
             slot.update({"p": r_["price"], "ev": r_["ev"], "dp": r_.get("dp"),
                          "bg": bg_, "a": norm(r_["a"]), "k": kind_})
 
+NC3F = _pick("nc3.json", os.path.join(os.path.dirname(os.path.abspath(__file__)), "nc3.json"))
+NC3 = {}
+if os.path.exists(NC3F):
+    try:
+        _n3 = json.load(open(NC3F, encoding="utf-8"))
+        for k_, v_ in _n3.items():
+            if not v_ or not v_[1]:
+                continue
+            NC3[k_] = v_
+    except Exception:
+        NC3 = {}
+
 NORM_LOOSE = re.compile(r"개정판|완전판|외전|합본|특별판|무삭제|19금|\s|\[|\]|\(|\)|（|）|\||·|:|-")
 def _loose(x):
     return NORM_LOOSE.sub("", (x or "").lower())
@@ -432,6 +444,25 @@ for s_ in secs:
                 it_["pld"] = nc_["dp"]
             low_hit += 1
             break
+hd_hit = 0
+if NC3:
+    for s_ in secs:
+        for it_ in s_["items"]:
+            v_ = NC3.get(norm(it_["t"]))
+            if not v_:
+                continue
+            _dp, _pr, _kd, _ct = v_[0], v_[1], v_[2], v_[3]
+            if _pr is None or _pr <= 0:
+                continue
+            it_["hd"] = _dp
+            it_["hp"] = _pr
+            it_["hk"] = _kd or ""
+            if "총 " in (v_[4] or "") or "세트" in (v_[4] or ""):
+                it_["hs"] = 1
+            if _ct:
+                it_["hc"] = _ct
+            hd_hit += 1
+print("hd_hit", hd_hit)
 print("price_hit", price_hit, "low_hit", low_hit, "nc_keys", len(NC), "fill", fill_p, fill_r, fill_s, fill_b, "f7", f7_hit)
 
 # ---- 图书区按官方分类拆分：韩国小说 / 其他 ----
@@ -1005,6 +1036,9 @@ function priceHtml(it) {
     bits.push('<span class="pb' + (d ? " off" : "") + '">' + (free ? '租赁 <span class="free">免费</span>' : "租赁 " + won(it.rt) + (d ? " -" + it.rtd + "%" : "")) +
       (it.rd ? " · " + it.rd + "天" : "") + "</span>");
   }
+  if (state.showLow && !it.pl && !it.hs && it.hp && it.p && it.hp <= it.p) {
+    bits.push('<span class="pb low" title="novel-calendar 记录的历届活动价">历届最低 ' + won(it.hp) + "</span>");
+  }
   if (state.showLow && it.pl) {
     const cur = it.plk === "대여" ? (it.rt == null ? null : it.rt) : (it.p == null ? null : it.p);
     const kind = (it.plk === "대여" ? "租赁" : "收藏");
@@ -1527,6 +1561,8 @@ function openLb(k) {
   if (!rows.length) rows.push('<span class="k">价格</span><div class="r">官网未给出售价</div>');
   let pb = ['<div class="lpg">' + rows.join("") + "</div>"];
   if (it.pl) pb.push('<span class="lp">档案最低 ' + won(it.pl) + "</span>（" + (it.ple || "") + " 活动期）");
+  if (it.hp) pb.push('<span class="lp">' + (it.hd ? "历届最高折扣 " + it.hd + "% · " : "") +
+    (it.hs ? "整套 " : "历届活动价 ") + won(it.hp) + (it.hc ? "（" + it.hc + " 次活动）" : "") + "</span>");
   pb.push('<span style="font-size:11.5px;color:var(--dim)">价格抓取于 ' + (META.stamp || "") + "，以官网实时为准</span>");
   document.getElementById("lbp").innerHTML = pb.join("<br>");
   document.getElementById("lbgo").href = urlOf(it);
