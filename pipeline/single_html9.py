@@ -5,10 +5,20 @@
 """
 import json, os, re
 
-DATA_MAIN = r"G:\Deepseek harness工程文件\04-文档与资料\Ridibooks-2026-Mega-Markdown-All\data.json"
-DATA_LINE = r"G:\Deepseek harness工程文件\90-临时实验\ridi-100832\books.json"
-FILL2 = r"G:\Deepseek harness工程文件\90-临时实验\ridi-all\fill2.json"
-OUT = r"G:\Deepseek harness工程文件\04-文档与资料\Ridibooks-2026-单文件版\리디-2026-全分类图录.html"
+_HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def _pick(name, fallback):
+    """优先用脚本同目录的文件（CI / 迁移后），否则退回本地 G 盘原路径"""
+    p = os.path.join(_HERE, name)
+    return p if os.path.exists(p) else fallback
+
+
+DATA_MAIN = _pick("data.json", r"G:\Deepseek harness工程文件\04-文档与资料\Ridibooks-2026-Mega-Markdown-All\data.json")
+DATA_LINE = _pick("books_100832.json", r"G:\Deepseek harness工程文件\90-临时实验\ridi-100832\books.json")
+FILL2 = _pick("fill2.json", r"G:\Deepseek harness工程文件\90-临时实验\ridi-all\fill2.json")
+OUT = os.environ.get("RIDI_OUT") or r"G:\Deepseek harness工程文件\04-文档与资料\Ridibooks-2026-单文件版\리디-2026-全分类图录.html"
+os.makedirs(os.path.dirname(OUT), exist_ok=True) if os.path.dirname(OUT) else None
 
 CODE = {100796: "m", 100812: "m", 100802: "w", 100803: "w",
         100804: "e", 100806: "e", 100808: "e", 100810: "e",
@@ -208,6 +218,14 @@ for s_ in secs:
                 it_["dp"] = round(float(pv["dp"]), 1)
             if pv.get("cat"):
                 it_["cg"] = pv["cat"][:3]
+            if pv.get("rt"):
+                it_["rt"] = pv["rt"]
+                if pv.get("rtp") and pv["rtp"] > pv["rt"]:
+                    it_["rtp"] = pv["rtp"]
+                if (pv.get("rtd") or 0) > 0:
+                    it_["rtd"] = round(float(pv["rtd"]), 1)
+                if pv.get("rd"):
+                    it_["rd"] = pv["rd"]
         nc_ = NC.get(norm(it_["t"]))
         if nc_ and (not it_["a"] or nc_["a"] == norm(it_["a"])):
             it_["pl"] = nc_["p"]
@@ -416,6 +434,9 @@ section.sc{margin-bottom:clamp(22px,2.8vw,34px);scroll-margin-top:calc(var(--hh,
 .chip.line{background:var(--line-c);border-color:transparent;color:#fff;font-weight:600}
 .chip.off{background:#c0392b;border-color:transparent;color:#fff;font-weight:700}
 .chip.low{background:#1f7a4d;border-color:transparent;color:#fff;font-weight:700}
+.pr{display:flex;flex-wrap:wrap;gap:3px 7px;margin-top:3px;font-size:11.5px;color:var(--txt2);line-height:1.5}
+.pr .pb{white-space:nowrap}
+.pr .pb.off{color:#c0392b;font-weight:600}
 .lbprice{margin-top:2px;font-size:13px;line-height:1.7;color:var(--txt2);border-top:1px dashed var(--line);padding-top:6px}
 .lbprice b{color:#c0392b}
 .lbprice .lp{color:#1f7a4d;font-weight:600}
@@ -736,6 +757,20 @@ function chips(it, sec) {
 }
 
 function won(v) { return v == null ? "-" : "₩" + Number(v).toLocaleString("en-US"); }
+function priceHtml(it) {
+  const bits = [];
+  if (it.p) {
+    const d = (it.dp || 0) > 0;
+    bits.push('<span class="pb' + (d ? " off" : "") + '">收藏 ' + won(it.p) + (d ? " -" + it.dp + "%" : "") + "</span>");
+  }
+  if (it.rt) {
+    const d = (it.rtd || 0) > 0;
+    bits.push('<span class="pb' + (d ? " off" : "") + '">租赁 ' + won(it.rt) + (d ? " -" + it.rtd + "%" : "") +
+      (it.rd ? " · " + it.rd + "天" : "") + "</span>");
+  }
+  return bits.length ? '<div class="pr">' + bits.join("") + "</div>" : "";
+}
+
 function ratingHtml(it) {
   if (!it.r) return "";
   const n = Number(it.rc);
@@ -754,7 +789,7 @@ function card(it, sec, opts) {
     '<button class="fav' + (on ? " on" : "") + '" data-k="' + esc(k) + '" title="收藏 / 取消收藏">' + (on ? "♥" : "♡") + "</button>" +
     (chips(it, sec) ? '<div class="ctl">' + chips(it, sec) + "</div>" : "") +
     '<button class="tt" data-k="' + esc(k) + '" title="点击复制书名">' + esc(it.t) + "</button>" +
-    (it.z ? '<div class="tz">' + esc(it.z) + "</div>" : "") + rt +
+    (it.z ? '<div class="tz">' + esc(it.z) + "</div>" : "") + rt + priceHtml(it) +
     '<div class="au">' + esc(it.a) + "</div>" +
     '<div class="acts"><a class="go" href="' + esc(urlOf(it)) + '" target="_blank" rel="noopener">官网 ↗</a>' +
     ((opts && opts.move) ? '<button class="mv" data-k="' + esc(k) + '" title="移动到收藏分类">归类</button>' : "") +
@@ -944,7 +979,7 @@ function paintMain(q) {
     for (const sec of SECTIONS) {
       if (!state.sel.has(sec.key)) { lastG = sec.g; continue; }
       let list = q ? sec.items.filter(it => match(it, q)) : sec.items;
-      if (state.dl) list = list.filter(it => (it.dp || 0) > 0);
+      if (state.dl) list = list.filter(it => ((it.dp || 0) > 0 || (it.rtd || 0) > 0));
       list = order(list);
       if (!list.length) { lastG = sec.g; continue; }
       if (sec.g !== lastG) {
@@ -1115,11 +1150,18 @@ function openLb(k) {
   if (it.r) metaBits.push("★ " + it.r);
   document.getElementById("lbm").textContent = metaBits.join(" · ");
   const pb = [];
-  if (it.p != null) {
-    let line = "<b>现价 " + won(it.p) + "</b>";
-    if (it.rp && it.rp > it.p) line += "　原价 " + won(it.rp) + "　<span class=\"\">(-" + (Math.round(it.dp * 10) / 10) + "%)</span>";
+  if (it.p) {
+    let line = "<b>收藏价 " + won(it.p) + "</b>";
+    if (it.rp && it.rp > it.p) line += "　原价 " + won(it.rp) + "　<span>(-" + (Math.round(it.dp * 10) / 10) + "%)</span>";
     pb.push(line);
-  } else pb.push("现价：该版本官网未给出售价（可能只有租赁）");
+  }
+  if (it.rt) {
+    let line = "<b>租赁价 " + won(it.rt) + "</b>";
+    if (it.rtp && it.rtp > it.rt) line += "　原价 " + won(it.rtp) + "　<span>(-" + (Math.round(it.rtd * 10) / 10) + "%)</span>";
+    if (it.rd) line += "　<span>" + it.rd + " 天</span>";
+    pb.push(line);
+  }
+  if (!it.p && !it.rt) pb.push("官网未给出售价（可能已下架或仅线下销售）");
   if (it.pl) pb.push('<span class="lp">档案最低 ' + won(it.pl) + "</span>（" + (it.ple || "") + " 活动价）");
   pb.push('<span style="font-size:11.5px;color:var(--dim)">价格抓取于 ' + (META.stamp || "") + "，以官网实时为准</span>");
   document.getElementById("lbp").innerHTML = pb.join("<br>");
