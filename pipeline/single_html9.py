@@ -153,8 +153,36 @@ for key, grp, gkor, gk, mid, name, kcat in LINE_SPEC:
     secs.append({"key": key, "g": grp, "gk": gk, "gkor": gkor, "mid": mid, "name": name,
                  "kor": kcat, "code": "", "eid": 100832, "n": len(items), "items": items})
 
+# 分卷价格（series.json：n 卷数 / smin,smax 单卷区间 / stot,sreg 全卷现价与原价）
+SERF = _pick("series.json", os.path.join(os.path.dirname(os.path.abspath(__file__)), "series.json"))
+SERIES = json.load(open(SERF, encoding="utf-8")) if os.path.exists(SERF) else {}
+ser_hit = 0
+for s_ in secs:
+    for it_ in s_["items"]:
+        b_ = it_.get("b")
+        sv = SERIES.get(b_) if b_ else None
+        if not sv:
+            continue
+        if sv.get("n"):
+            it_["n"] = sv["n"]
+        if sv.get("smin") is not None:
+            it_["smin"] = sv["smin"]
+        if sv.get("smax") is not None:
+            it_["smax"] = sv["smax"]
+        if sv.get("stot"):
+            it_["stot"] = sv["stot"]
+        if sv.get("sreg"):
+            it_["sreg"] = sv["sreg"]
+        ser_hit += 1
+print("series_hit", ser_hit)
+
 # 限时 0 元租赁排在最前（查阅量最大）
-secs.sort(key=lambda x: 0 if x["gk"] == "line" else 1)
+ORDER = ["line_fan", "line_bl", "line_rom", "line_rof",
+         "fan_e", "fan_s", "rom_e", "rom_s", "rofan_e", "rofan_s", "bl_e", "bl_s",
+         "bk_kr", "bk_ot", "light",
+         "comic", "webtoon", "blcomic", "blwebtoon"]
+_rank = {k: i for i, k in enumerate(ORDER)}
+secs.sort(key=lambda x: _rank.get(x["key"], 99))
 
 # 评分与评分人数（官方 schema.org aggregateRating 口径：5 分制 + 人数）
 SCOREF = os.path.join(os.path.dirname(os.path.abspath(__file__)), "score.json")
@@ -243,8 +271,8 @@ for s_ in secs:
         for it_ in s_["items"]:
             cats = " ".join(it_.get("cg") or [])
             (kr if "한국" in cats else ot).append(it_)
-        a_ = dict(s_, key="bk_kr", name="韩国小说", kor="한국소설", items=kr, n=len(kr))
-        b_ = dict(s_, key="bk_ot", name="其他图书", kor="해외·기타", items=ot, n=len(ot))
+        a_ = dict(s_, key="bk_kr", name="韩国小说", kor="한국소설", mid="图书", items=kr, n=len(kr))
+        b_ = dict(s_, key="bk_ot", name="其他图书", kor="해외·기타", mid="图书", items=ot, n=len(ot))
         _split.extend([a_, b_])
     else:
         _split.append(s_)
@@ -437,7 +465,28 @@ section.sc{margin-bottom:clamp(22px,2.8vw,34px);scroll-margin-top:calc(var(--hh,
 .pr{display:flex;flex-wrap:wrap;gap:3px 7px;margin-top:3px;font-size:11.5px;color:var(--txt2);line-height:1.5}
 .pr .pb{white-space:nowrap}
 .pr .pb.off{color:#c0392b;font-weight:600}
-.lbprice{margin-top:2px;font-size:13px;line-height:1.7;color:var(--txt2);border-top:1px dashed var(--line);padding-top:6px}
+.tools{display:flex;flex-direction:column;gap:8px}
+.trow{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+.tl{font-size:12.5px;color:var(--dim);flex:0 0 auto}
+.tmore>summary{list-style:none;display:inline-flex;align-items:center;gap:6px;cursor:pointer;
+  font-size:12.5px;color:var(--dim);user-select:none;flex:0 0 auto}
+.tmore>summary::-webkit-details-marker{display:none}
+.tmore>summary:after{content:"▾";font-size:10px;transition:transform .18s}
+.tmore[open]>summary:after{transform:rotate(180deg)}
+.tgrid{display:flex;flex-wrap:wrap;gap:9px 20px;padding-top:9px}
+.tf{display:inline-flex;align-items:center;gap:8px}
+.tf>span{font-size:12.5px;color:var(--dim);flex:0 0 auto}
+.lbprice{margin-top:6px;font-size:13px;line-height:1.8;color:var(--txt2);border-top:1px dashed var(--line);padding-top:8px}
+.lpg{display:grid;grid-template-columns:auto 1fr;gap:5px 14px;align-items:start}
+.lpg .k{color:var(--txt);font-weight:600}
+.lpg .r{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 9px}
+.lpg .r i{font-style:normal;color:var(--dim);font-size:12px;min-width:32px}
+.lpg .r i.nw{min-width:auto}
+.lpg .r b{color:#c0392b;font-weight:600}
+.lpg .r s{color:var(--dim2);text-decoration:line-through;font-size:12px}
+.lpg .free{color:#1f7a4d;font-weight:600}
+.pb.low{color:#1f7a4d}
+.pb.low.hit{background:#e7f5ec;border-radius:5px;padding:0 4px;font-weight:700}
 .lbprice b{color:#c0392b}
 .lbprice .lp{color:#1f7a4d;font-weight:600}
 .fav{position:absolute;right:4px;top:4px;width:28px;height:28px;border-radius:50%;
@@ -530,6 +579,14 @@ footer b{color:var(--txt2)}
   .brand span{white-space:normal;font-size:11px;line-height:1.35;margin-top:2px}
   #q{order:3}
 }
+@media (max-width:760px){
+  .tools{gap:7px}
+  .trow{gap:7px 10px}
+  .tl{font-size:12px}
+  .tgrid{gap:8px 14px}
+  .tf>span{font-size:12px}
+  .seg button{padding:5px 9px;font-size:12px}
+}
 @media (max-width:700px){ .toolbar .lab.sz,.toolbar .lab.st,.toolbar .lab.dl{display:none}
  .toolbar{gap:7px;row-gap:7px;padding:8px clamp(9px,2.4vw,12px);margin:0 0 10px}
  .toolbar .seg button{padding:6px 9px;font-size:12px}
@@ -582,19 +639,17 @@ body.nogo .acts .go{display:none}
 <div class="wrap">
   <aside id="side">
     <details class="howto" id="howto">
-      <summary>使用说明 <span class="hi">点开看 9 条</span></summary>
+      <summary>使用说明 <span class="hi">点开看 8 条</span></summary>
       <ol>
-        <li><b>找书</b>：右侧顶部搜索框输入韩语原名、中文译名或作者，边打边筛。</li>
-        <li><b>按分类看</b>：目录里点分类名即跳到该区块；点章节箭头可整段收起。</li>
-        <li><b>看大图</b>：点封面开大图，图里可「打开官网」「复制书名」「收藏」。</li>
+        <li><b>找书</b>：页头搜索框打韩语原名、中文译名或作者，边打边筛。</li>
+        <li><b>按分类看</b>：目录里点分类名跳到该区块；点分类左边的小箭头能整段收起。</li>
+        <li><b>筛</b>：顶部「范围」三档——全部、打折中、史低。史低指现价不高于活动档案里的最低价。</li>
+        <li><b>排</b>：默认是官网顺序；评分、人数、综合（评分与人数一起算）、折扣高低，点一下就换。</li>
+        <li><b>看大图</b>：点封面开大图，里面有分卷价格、「打开官网」「复制书名」「收藏」。</li>
         <li><b>复制书名</b>：点书名文字即复制，方便去官网粘贴搜索。</li>
-        <li><b>收藏</b>：点封面右上角 ♡；收藏在本机，不上传、其他人看不到。</li>
-        <li><b>整理收藏</b>：进「★ 我的收藏」，用「＋新建分类」自建书单，卡片下方「归类」把书移进去。</li>
-        <li><b>分享书单</b>：收藏页选中若干本 → 「导出图片」，得到一张可直接发出去的 PNG。</li>
-        <li><b>换排版</b>：顶部「封面大小」四档、「中文译名」「官网按钮」可显隐；左上「☰ 目录」可整栏收起。</li>
-        <li><b>按评分排</b>：顶部「排序」可选默认 / 评分 / 人数 / 综合（综合按评分与人数加权，避免只有几个评价的书冲顶）。</li>
+        <li><b>收藏</b>：封面右上 ♡，存在本机，不上传、别人看不到。收藏页能自建书单，也能导出成一张图片发人。</li>
+        <li><b>调外观</b>：「显示设置」里改封面大小、中文译名、史低价、官网按钮；左上「☰ 目录」收起整栏。</li>
       </ol>
-      <p class="hint">下次打开会自动回到上次看到的位置。数据只存在这台设备的浏览器里，换浏览器或换网址就看不到旧数据，可先在「关于本站」里导出备份。</p>
     </details>
     <div class="toc-h"><b>目录</b><button id="all">全选</button><button id="none">清空</button></div>
     <div class="favrow" id="favrow"><span>★ 我的收藏</span><i id="favcnt">0</i></div>
@@ -649,7 +704,7 @@ const OLD_FAV = "ridi_fav_v2", OLD_POS = "ridi_pos_v2";
 
 const state = {
   sel: new Set(SECTIONS.map(s => s.key)), q: "", cap: {}, fav: {}, favOnly: false, hideGo: false, expName: "",
-  scale: 1, tocClosed: false, pick: new Set(), hideZh: false, fg: "", shownMain: 0, sort: "def", dl: true
+  scale: 1, tocClosed: false, pick: new Set(), hideZh: false, fg: "", shownMain: 0, sort: "def", scope: "all", showLow: false
 };
 SECTIONS.forEach(s => state.cap[s.key] = PAGE);
 
@@ -692,7 +747,9 @@ if (store.pos) {
   if (store.ui && store.ui.hideGo) state.hideGo = true;
   if (store.ui && store.ui.expName) state.expName = store.ui.expName;
   if (store.ui && store.ui.sort) state.sort = store.ui.sort;
-  if (store.ui && typeof store.ui.dl === "boolean") state.dl = store.ui.dl;
+  if (store.ui && typeof store.ui.scope === "string") state.scope = store.ui.scope;
+  else if (store.ui && store.ui.dl === true) state.scope = "dl";
+  if (store.ui && typeof store.ui.showLow === "boolean") state.showLow = store.ui.showLow;
 }
 
 let saveT = 0;
@@ -714,7 +771,8 @@ function saveNow() {
   store.ui.hideGo = state.hideGo;
   store.ui.expName = state.expName || "";
   store.ui.sort = state.sort;
-  store.ui.dl = state.dl;
+  store.ui.scope = state.scope;
+  store.ui.showLow = state.showLow;
     store.pos = { y: Math.round(window.scrollY), k: state.favOnly ? "" : firstVisibleKey(),
                   q: state.q, sel: [...state.sel], cap: state.cap,
                   scale: state.scale, tocClosed: state.tocClosed, hideZh: state.hideZh, v: 5 };
@@ -767,6 +825,14 @@ function priceHtml(it) {
     const d = (it.rtd || 0) > 0;
     bits.push('<span class="pb' + (d ? " off" : "") + '">租赁 ' + won(it.rt) + (d ? " -" + it.rtd + "%" : "") +
       (it.rd ? " · " + it.rd + "天" : "") + "</span>");
+  }
+  if (state.showLow && it.pl) {
+    const cur = (it.p != null ? it.p : null);
+    const hit = (cur != null && cur <= it.pl);
+    const newlow = (cur != null && cur < it.pl);
+    const tip = "档案最低 " + won(it.pl) + "（" + (it.ple || "") + " 活动期）";
+    bits.push('<span class="pb low' + (hit ? " hit" : "") + '" title="' + tip + '">' +
+      (newlow ? "新低 " + won(cur) : hit ? "史低 " + won(cur) : "史低 " + won(it.pl)) + "</span>");
   }
   return bits.length ? '<div class="pr">' + bits.join("") + "</div>" : "";
 }
@@ -972,6 +1038,14 @@ function order(list) {
   return arr;
 }
 
+function isDisc(it) { return (it.dp || 0) > 0 || (it.rtd || 0) > 0; }
+function isLow(it) { return !!(it.pl && it.p != null && it.p <= it.pl); }
+function applyScope(list) {
+  if (state.scope === "dl") return list.filter(isDisc);
+  if (state.scope === "low") return list.filter(isLow);
+  return list;
+}
+
 function paintMain(q) {
   let html = "", shown = 0;
   {
@@ -979,7 +1053,7 @@ function paintMain(q) {
     for (const sec of SECTIONS) {
       if (!state.sel.has(sec.key)) { lastG = sec.g; continue; }
       let list = q ? sec.items.filter(it => match(it, q)) : sec.items;
-      if (state.dl) list = list.filter(it => ((it.dp || 0) > 0 || (it.rtd || 0) > 0));
+      list = applyScope(list);
       list = order(list);
       if (!list.length) { lastG = sec.g; continue; }
       if (sec.g !== lastG) {
@@ -1095,7 +1169,25 @@ document.addEventListener("click", e => {
   if (e.target.closest("#toc,#lb,#scalebar,#gmenu,.favbar,.howto")) return;
 
   const more = e.target.closest(".more");
-  if (more) { state.cap[more.dataset.k] = (state.cap[more.dataset.k] || PAGE) + STEP; apply(); saveLater(); return; }
+  if (more) {
+    const key = more.dataset.k;
+    const sec = SECTIONS.find(x => x.key === key);
+    if (!sec) return;
+    let list = state.q ? sec.items.filter(it => match(it, state.q)) : sec.items;
+    list = order(applyScope(list));
+    const oldCap = state.cap[key] || PAGE, newCap = oldCap + STEP;
+    const grid = more.parentNode.querySelector(".grid");
+    const box = document.createElement("div");
+    box.innerHTML = list.slice(oldCap, newCap).map(it => card(it, sec)).join("");
+    const frag = document.createDocumentFragment();
+    while (box.firstChild) frag.appendChild(box.firstChild);
+    grid.appendChild(frag);
+    state.cap[key] = newCap;
+    if (list.length > newCap) more.textContent = "显示更多（还有 " + (list.length - newCap) + " 册）";
+    else more.remove();
+    saveLater();
+    return;
+  }
 
   const f = e.target.closest(".fav");
   if (f) { e.preventDefault(); toggleFav(f.dataset.k); return; }
@@ -1149,20 +1241,34 @@ function openLb(k) {
   if (h.sec && h.sec.kor) metaBits.push(h.sec.kor);
   if (it.r) metaBits.push("★ " + it.r);
   document.getElementById("lbm").textContent = metaBits.join(" · ");
-  const pb = [];
-  if (it.p) {
-    let line = "<b>收藏价 " + won(it.p) + "</b>";
-    if (it.rp && it.rp > it.p) line += "　原价 " + won(it.rp) + "　<span>(-" + (Math.round(it.dp * 10) / 10) + "%)</span>";
-    pb.push(line);
+  const rows = [];
+  if (it.rt != null) {
+    const free = it.rt === 0;
+    const price = free ? '<span class="free">免费</span>' :
+      '<b>' + won(it.rt) + "</b>" + ((it.rtp || 0) > it.rt ? ' <s>' + won(it.rtp) + "</s>" : "");
+    rows.push('<span class="k">租赁</span><div class="r"><i>单卷</i>' + price +
+      (it.rd ? ' <i style="min-width:auto">' + it.rd + "日</i>" : "") + "</div>");
+    if ((it.n || 0) > 1) {
+      rows.push('<span class="k"></span><div class="r"><i>全卷</i>' +
+        (free ? '<span class="free">권당 免费</span>' : '<span style="color:var(--dim)">권당 ' + won(it.rt) + "</span>") +
+        ' <i style="min-width:auto">全 ' + it.n + " 卷</i></div>");
+    }
   }
-  if (it.rt) {
-    let line = "<b>租赁价 " + won(it.rt) + "</b>";
-    if (it.rtp && it.rtp > it.rt) line += "　原价 " + won(it.rtp) + "　<span>(-" + (Math.round(it.rtd * 10) / 10) + "%)</span>";
-    if (it.rd) line += "　<span>" + it.rd + " 天</span>";
-    pb.push(line);
+  if (it.p != null) {
+    const d = (it.dp || 0) > 0;
+    const lo = (it.smin != null ? it.smin : it.p), hi = (it.smax != null ? it.smax : it.p);
+    const range = (lo && hi && lo !== hi) ? (won(lo) + " ~ " + won(hi)) : won(it.p);
+    rows.push('<span class="k">收藏</span><div class="r"><i>单卷</i><b>' + range + "</b>" +
+      (d ? ' <i style="min-width:auto">-' + it.dp + "%</i>" : "") + "</div>");
+    if ((it.n || 0) > 1 && it.stot != null) {
+      const dd = (it.sreg && it.stot < it.sreg) ? Math.round((1 - it.stot / it.sreg) * 1000) / 10 : 0;
+      rows.push('<span class="k"></span><div class="r"><i>全卷</i><b>' + won(it.stot) + "</b>" +
+        (dd > 0 ? ' <s>' + won(it.sreg) + '</s> <i class="nw">-' + dd + "%</i>" : "") + "</div>");
+    }
   }
-  if (!it.p && !it.rt) pb.push("官网未给出售价（可能已下架或仅线下销售）");
-  if (it.pl) pb.push('<span class="lp">档案最低 ' + won(it.pl) + "</span>（" + (it.ple || "") + " 活动价）");
+  if (!rows.length) rows.push('<span class="k">价格</span><div class="r">官网未给出售价</div>');
+  let pb = ['<div class="lpg">' + rows.join("") + "</div>"];
+  if (it.pl) pb.push('<span class="lp">档案最低 ' + won(it.pl) + "</span>（" + (it.ple || "") + " 活动期）");
   pb.push('<span style="font-size:11.5px;color:var(--dim)">价格抓取于 ' + (META.stamp || "") + "，以官网实时为准</span>");
   document.getElementById("lbp").innerHTML = pb.join("<br>");
   document.getElementById("lbgo").href = urlOf(it);
@@ -1219,51 +1325,55 @@ function applyScale() {
 }
 function buildScaleBar() {
   const bar = document.getElementById("scalebar");
+  const SCOPES = [["all", "全部"], ["dl", "打折中"], ["low", "史低"]];
+  const SORTS = [["def", "默认"], ["score", "评分"], ["count", "人数"], ["bayes", "综合"], ["off", "折扣"]];
+  const seg = (id, arr, cur, attr) => '<div class="seg" id="' + id + '">' +
+    arr.map(o2 => '<button data-' + attr + '="' + o2[0] + '"' + (cur === o2[0] ? ' class="on"' : "") + ">" + o2[1] + "</button>").join("") +
+    "</div>";
   bar.innerHTML =
-    '<span class="tg"><span class="lab sz">封面大小</span><div class="seg" id="scales">' +
-    SCALES.map((s2, i) => '<button data-i="' + i + '"' + (i === state.scale ? ' class="on"' : "") + ">" + s2[1] + "</button>").join("") +
-    '</div></span><span class="tg"><span class="lab">中文译名</span><div class="seg" id="zhseg">' +
-    '<button data-h="0"' + (state.hideZh ? "" : ' class="on"') + ">显示</button>" +
-    '<button data-h="1"' + (state.hideZh ? ' class="on"' : "") + ">隐藏</button></div></span>" +
-    '<span class="tg"><span class="lab st">排序</span><div class="seg" id="sortseg">' +
-    [['def', "默认"], ['score', "评分"], ['count', "人数"], ['bayes', "综合"], ['off', "折扣"]].map(o2 =>
-      '<button data-s="' + o2[0] + '"' + (state.sort === o2[0] ? ' class="on"' : "") + ">" + o2[1] + "</button>").join("") +
-    '</div></span><span class="tg"><span class="lab dl">只看打折</span><div class="seg" id="dlseg">' +
-    '<button data-d="0"' + (state.dl ? '' : ' class="on"') + '>全部</button>' +
-    '<button data-d="1"' + (state.dl ? ' class="on"' : '') + '>打折中</button></div></span>' +
-    '<span class="tg"><span class="lab">官网按钮</span><div class="seg" id="goseg">' +
-    '<button data-g="0"' + (state.hideGo ? "" : ' class="on"') + ">显示</button>" +
-    '<button data-g="1"' + (state.hideGo ? ' class="on"' : "") + ">隐藏</button></div></span>";
+    '<div class="tools">' +
+      '<div class="trow"><span class="tl">范围</span>' + seg("scopeseg", SCOPES, state.scope, "v") +
+        '<span class="tl">排序</span>' + seg("sortseg", SORTS, state.sort, "s") +
+      "</div>" +
+      '<details class="tmore" id="tdisp"' + (innerWidth > 760 ? " open" : "") + '><summary>显示设置</summary>' +
+        '<div class="tgrid">' +
+          '<div class="tf"><span>封面大小</span>' + seg("scales", SCALES.map((s2, i) => [String(i), s2[1]]), String(state.scale), "i") + "</div>" +
+          '<div class="tf"><span>中文译名</span>' + seg("zhseg", [["0", "显示"], ["1", "隐藏"]], state.hideZh ? "1" : "0", "h") + "</div>" +
+          '<div class="tf"><span>史低价</span>' + seg("lowseg", [["0", "隐藏"], ["1", "显示"]], state.showLow ? "1" : "0", "l") + "</div>" +
+          '<div class="tf"><span>官网按钮</span>' + seg("goseg", [["0", "显示"], ["1", "隐藏"]], state.hideGo ? "1" : "0", "g") + "</div>" +
+        "</div></details></div>";
+
+  function repaint() {
+    state.cap = {}; SECTIONS.forEach(s2 => state.cap[s2.key] = PAGE);
+    paintMain(state.q); mainEl.dataset.painted = "1"; saveLater();
+  }
+  document.getElementById("scopeseg").addEventListener("click", e => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    state.scope = b.dataset.v;
+    document.querySelectorAll("#scopeseg button").forEach(x => x.classList.toggle("on", x.dataset.v === state.scope));
+    repaint();
+  });
+  document.getElementById("lowseg").addEventListener("click", e => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    state.showLow = b.dataset.l === "1";
+    document.querySelectorAll("#lowseg button").forEach(x => x.classList.toggle("on", (x.dataset.l === "1") === state.showLow));
+    repaint();
+  });
   document.getElementById("scales").addEventListener("click", e => {
     const b = e.target.closest("button");
     if (!b) return;
-    state.scale = +b.dataset.i; applyScale(); saveLater();
-  });
-  document.getElementById("goseg").addEventListener("click", e => {
-    const b = e.target.closest("button");
-    if (!b) return;
-    state.hideGo = b.dataset.g === "1";
-    document.body.classList.toggle("nogo", state.hideGo);
-    document.querySelectorAll("#goseg button").forEach(x => x.classList.toggle("on", (x.dataset.g === "1") === state.hideGo));
-    saveLater();
-  });
-  document.getElementById("dlseg").addEventListener("click", e => {
-    const b = e.target.closest("button");
-    if (!b) return;
-    state.dl = b.dataset.d === "1";
-    document.querySelectorAll("#dlseg button").forEach(x => x.classList.toggle("on", (x.dataset.d === "1") === state.dl));
-    state.cap = {}; SECTIONS.forEach(s2 => state.cap[s2.key] = PAGE);
-    paintMain(state.q); mainEl.dataset.painted = "1";
-    saveLater();
+    state.scale = +b.dataset.i;
+    document.querySelectorAll("#scales button").forEach(x => x.classList.toggle("on", +x.dataset.i === state.scale));
+    applyScale(); repaint();
   });
   document.getElementById("sortseg").addEventListener("click", e => {
     const b = e.target.closest("button");
     if (!b) return;
     state.sort = b.dataset.s;
     document.querySelectorAll("#sortseg button").forEach(x => x.classList.toggle("on", x.dataset.s === state.sort));
-    state.cap = {}; SECTIONS.forEach(s2 => state.cap[s2.key] = PAGE);
-    paintMain(state.q); mainEl.dataset.painted = "1";
-    saveLater();
+    repaint();
   });
   document.getElementById("zhseg").addEventListener("click", e => {
     const b = e.target.closest("button");
@@ -1271,6 +1381,14 @@ function buildScaleBar() {
     state.hideZh = b.dataset.h === "1";
     document.body.classList.toggle("nozh", state.hideZh);
     document.querySelectorAll("#zhseg button").forEach(x => x.classList.toggle("on", (x.dataset.h === "1") === state.hideZh));
+    saveLater();
+  });
+  document.getElementById("goseg").addEventListener("click", e => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    state.hideGo = b.dataset.g === "1";
+    document.body.classList.toggle("nogo", state.hideGo);
+    document.querySelectorAll("#goseg button").forEach(x => x.classList.toggle("on", (x.dataset.g === "1") === state.hideGo));
     saveLater();
   });
 }
