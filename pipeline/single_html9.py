@@ -641,14 +641,14 @@ body.nogo .acts .go{display:none}
     <details class="howto" id="howto">
       <summary>使用说明 <span class="hi">点开看 8 条</span></summary>
       <ol>
-        <li><b>找书</b>：页头搜索框打韩语原名、中文译名或作者，边打边筛。</li>
+        <li><b>找书</b>：页头搜索框输入韩语原名、中文译名或作者。</li>
         <li><b>按分类看</b>：目录里点分类名跳到该区块；点分类左边的小箭头能整段收起。</li>
-        <li><b>筛</b>：顶部「范围」三档——全部、打折中、史低。史低指现价不高于活动档案里的最低价。</li>
-        <li><b>排</b>：默认是官网顺序；评分、人数、综合（评分与人数一起算）、折扣高低，点一下就换。</li>
+        <li><b>筛选</b>：顶部「范围」三档——全部、打折中、史低。史低指历史活动档案里的最低价。</li>
+        <li><b>排序</b>：默认为官网顺序；评分、人数、综合（评分与人数加权计算）、折扣高低，可以自行切换。</li>
         <li><b>看大图</b>：点封面开大图，里面有分卷价格、「打开官网」「复制书名」「收藏」。</li>
         <li><b>复制书名</b>：点书名文字即复制，方便去官网粘贴搜索。</li>
-        <li><b>收藏</b>：封面右上 ♡，存在本机，不上传、别人看不到。收藏页能自建书单，也能导出成一张图片发人。</li>
-        <li><b>调外观</b>：「显示设置」里改封面大小、中文译名、史低价、官网按钮；左上「☰ 目录」收起整栏。</li>
+        <li><b>收藏</b>：封面右上 ♡，数据仅保存在本设备，不上传云端。收藏页能自建书单，同时可自选收藏书目导出为长图片（单图上限 60 本）。</li>
+        <li><b>调外观</b>：「显示设置」里可更改封面大小、是否显示中文译名、史低价及官网跳转按钮；左上「☰ 目录」收起整栏。</li>
       </ol>
     </details>
     <div class="toc-h"><b>目录</b><button id="all">全选</button><button id="none">清空</button></div>
@@ -833,6 +833,9 @@ function priceHtml(it) {
     const tip = "档案最低 " + won(it.pl) + "（" + (it.ple || "") + " 活动期）";
     bits.push('<span class="pb low' + (hit ? " hit" : "") + '" title="' + tip + '">' +
       (newlow ? "新低 " + won(cur) : hit ? "史低 " + won(cur) : "史低 " + won(it.pl)) + "</span>");
+  }
+  if (!bits.length && (it.n || 0) > 1 && it.stot != null) {
+    bits.push('<span class="pb">全卷 ' + won(it.stot) + "</span>");
   }
   return bits.length ? '<div class="pr">' + bits.join("") + "</div>" : "";
 }
@@ -1266,6 +1269,13 @@ function openLb(k) {
         (dd > 0 ? ' <s>' + won(it.sreg) + '</s> <i class="nw">-' + dd + "%</i>" : "") +
         ' <i class="nw">（' + it.n + " 卷）</i></div>");
     }
+  }
+  if (!rows.length && (it.n || 0) > 1 && it.stot != null) {
+    const dd0 = (it.sreg && it.stot < it.sreg) ? Math.round((1 - it.stot / it.sreg) * 1000) / 10 : 0;
+    rows.push('<span class="k">收藏</span><div class="r"><i>全卷</i><b>' + won(it.stot) + "</b>" +
+      (dd0 > 0 ? ' <s>' + won(it.sreg) + '</s> <i class="nw">-' + dd0 + "%</i>" : "") +
+      ' <i class="nw">（' + it.n + " 卷）</i></div>");
+    rows.push('<span class="k"></span><div class="r" style="color:var(--dim)"><i>单卷</i>以官网为准</div>');
   }
   if (!rows.length) rows.push('<span class="k">价格</span><div class="r">官网未给出售价</div>');
   let pb = ['<div class="lpg">' + rows.join("") + "</div>"];
