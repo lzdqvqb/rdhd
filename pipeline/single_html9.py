@@ -1,0 +1,1504 @@
+# -*- coding: utf-8 -*-
+"""单文件 HTML 生成器 v4
+新增：活动名/日期/文字链接、暖白主题+更大字号、封面点击放大预览、可折叠目录、
+      封面尺寸四档、收藏选择导出图片、封面补全数据合并。
+"""
+import json, os, re
+
+DATA_MAIN = r"G:\Deepseek harness工程文件\04-文档与资料\Ridibooks-2026-Mega-Markdown-All\data.json"
+DATA_LINE = r"G:\Deepseek harness工程文件\90-临时实验\ridi-100832\books.json"
+FILL2 = r"G:\Deepseek harness工程文件\90-临时实验\ridi-all\fill2.json"
+OUT = r"G:\Deepseek harness工程文件\04-文档与资料\Ridibooks-2026-单文件版\리디-2026-全分类图录.html"
+
+CODE = {100796: "m", 100812: "m", 100802: "w", 100803: "w",
+        100804: "e", 100806: "e", 100808: "e", 100810: "e",
+        100805: "s", 100807: "s", 100809: "s", 100811: "s",
+        100801: "l", 100813: "g"}
+CODE_ZH = {"m": "漫画", "w": "网漫", "e": "电子书", "s": "网络小说", "l": "轻小说", "g": "图书"}
+
+EVID = "https://ridibooks.com/event/%d"
+
+SPEC = [
+    ("comic",     "图画类", "만화 · 웹툰", "img", "",      "漫画",          "만화 e북",      100796),
+    ("webtoon",   "图画类", "만화 · 웹툰", "img", "",      "网漫",          "웹툰",          100802),
+    ("blcomic",   "图画类", "만화 · 웹툰", "img", "",      "BL 漫画",       "BL 만화 e북",   100812),
+    ("blwebtoon", "图画类", "만화 · 웹툰", "img", "",      "BL 网漫",       "BL 웹툰",       100803),
+    ("fan_e",     "文字类", "웹소설 · e북", "txt", "奇幻",      "电子书",   "판타지 e북",    100804),
+    ("fan_s",     "文字类", "웹소설 · e북", "txt", "奇幻",      "网络小说", "판타지 웹소설",  100805),
+    ("rom_e",     "文字类", "웹소설 · e북", "txt", "浪漫",      "电子书",   "로맨스 e북",    100808),
+    ("rom_s",     "文字类", "웹소설 · e북", "txt", "浪漫",      "网络小说", "로맨스 웹소설",  100809),
+    ("rofan_e",   "文字类", "웹소설 · e북", "txt", "罗曼",      "电子书",   "로판 e북",      100810),
+    ("rofan_s",   "文字类", "웹소설 · e북", "txt", "罗曼",      "网络小说", "로판 웹소설",    100811),
+    ("bl_e",      "文字类", "웹소설 · e북", "txt", "BL 小说",   "电子书",   "BL 소설 e북",   100806),
+    ("bl_s",      "文字类", "웹소설 · e북", "txt", "BL 小说",   "网络小说", "BL 웹소설",     100807),
+    ("light",     "文字类", "웹소설 · e북", "txt", "",          "轻小说",   "라이트노벨",     100801),
+    ("book",      "文字类", "웹소설 · e북", "txt", "",          "图书",     "일반도서",       100813),
+]
+
+LINE_SPEC = [
+    ("line_fan", "限时 0 元租赁", "웹소설 0원 대여", "line", "", "奇幻",   "판타지"),
+    ("line_bl",  "限时 0 元租赁", "웹소설 0원 대여", "line", "", "BL 小说", "BL소설"),
+    ("line_rom", "限时 0 元租赁", "웹소설 0원 대여", "line", "", "浪漫",   "로맨스"),
+    ("line_rof", "限时 0 元租赁", "웹소설 0원 대여", "line", "", "罗曼",   "로판"),
+]
+
+GROUP_META = {
+    "图画类": {"kor": "만화 · 웹툰", "desc": "", "url": "", "link": ""},
+    "文字类": {"kor": "웹소설 · e북", "desc": "", "url": "", "link": ""},
+    "限时 0 元租赁": {
+        "kor": "웹소설 0원 대여 · 미리보기",
+        "desc": "原文活动名《[웹소설 0원 대여] 2026 리디 메가 마크다운 미리보기》 · 第 1 波 2026.12.01 00:00 ~ 12.03 23:59（原文 1차）· 借阅期 7 天 · 12.18 起转为套装售卖",
+        "url": "https://ridibooks.com/event/100832",
+        "link": "查看活动页：限时 0 元租赁",
+    },
+}
+
+
+def norm(s):
+    return re.sub(r"\s+", "", (s or "")).lower()
+
+
+rows = json.load(open(DATA_MAIN, encoding="utf-8"))
+
+# 补丁：第二轮封面匹配结果
+if os.path.exists(FILL2):
+    fill = json.load(open(FILL2, encoding="utf-8"))
+    fixed = 0
+    for r in rows:
+        if r.get("b_id"):
+            continue
+        k = "%d|%s|%s" % (r["eid"], r["title"], r["author"])
+        v = fill.get(k)
+        if v and v.get("b"):
+            r["b_id"] = str(v["b"])
+            r["fill"] = 1
+            fixed += 1
+    print("补全 bookId:", fixed, "/", sum(1 for r in rows if not r.get("b_id")) + fixed)
+
+# 补丁：第三轮封面匹配（放宽标题变体，但结果要过保守校验）
+FILL3 = r"G:\Deepseek harness工程文件\90-临时实验\ridi-all\fill3.json"
+if os.path.exists(FILL3):
+    f3 = json.load(open(FILL3, encoding="utf-8"))
+    _strip = re.compile(r"\s*(개정판|개정|완전판|애장판|합본|특정판|세트)\s*", re.I)
+
+    def _clean(x):
+        x = (x or "").replace("|", " ")
+        x = _strip.sub("", x)
+        return re.sub(r"[\s\[\]\(\)（）【】\.,·:;'\"!?~♥★☆\-…]+", "", x).lower()
+
+    fixed3 = 0
+    for r in rows:
+        if r.get("b_id"):
+            continue
+        v = f3.get("%d|%s" % (r["eid"], r["title"]))
+        if not v or not v.get("b_id"):
+            continue
+        same = _clean(v.get("stitle")) == _clean(r["title"])
+        same_au = _clean(v.get("sauthor")) == _clean(r["author"]) or _clean(r["author"]) in _clean(v.get("sauthor"))
+        ok = same or (v.get("score", 0) >= 0.9 and same_au) or (v.get("score", 0) >= 0.95)
+        if not ok:
+            continue
+        r["b_id"] = str(v["b_id"])
+        r["fill"] = 2
+        fixed3 += 1
+    print("第三轮补全:", fixed3, " 仍缺封面:", sum(1 for r in rows if not r.get("b_id")))
+
+idx = {}
+for r in rows:
+    idx.setdefault(norm(r["title"]) + "|" + norm(r["author"]), set()).add(CODE[r["eid"]])
+by_eid = {}
+for r in rows:
+    by_eid.setdefault(r["eid"], []).append(r)
+main_by_id = {r["b_id"]: CODE[r["eid"]] for r in rows if r.get("b_id")}
+
+secs = []
+multi = 0
+for key, grp, gkor, gk, mid, name, kor, eid in SPEC:
+    code = CODE[eid]
+    items = []
+    for r in by_eid.get(eid, []):
+        k = norm(r["title"]) + "|" + norm(r["author"])
+        fs = sorted(idx.get(k, {code}))
+        if len(fs) > 1:
+            multi += 1
+        items.append({"b": r.get("b_id") or "", "t": r["title"], "z": r.get("zh") or "",
+                      "a": r.get("author") or "", "f": fs})
+    secs.append({"key": key, "g": grp, "gk": gk, "gkor": gkor, "mid": mid, "name": name,
+                 "kor": kor, "code": code, "eid": eid, "n": len(items), "items": items})
+
+linedata = json.load(open(DATA_LINE, encoding="utf-8"))
+by_cat = {}
+for b in linedata:
+    by_cat.setdefault(b["category"], []).append(b)
+line_total = 0
+for key, grp, gkor, gk, mid, name, kcat in LINE_SPEC:
+    items = []
+    for b in sorted(by_cat.get(kcat, []), key=lambda x: x["no"]):
+        bid = str(b["bookId"])
+        fmt = main_by_id.get(bid)
+        items.append({"b": bid, "t": b["titleKo"], "z": b["titleZh"], "a": b["author"],
+                      "f": [fmt] if fmt else [], "r": str(b.get("rating") or "").strip(),
+                      "rc": b.get("ratingCount"), "no": b["no"], "big": 1 if fmt else 0})
+    line_total += len(items)
+    secs.append({"key": key, "g": grp, "gk": gk, "gkor": gkor, "mid": mid, "name": name,
+                 "kor": kcat, "code": "", "eid": 100832, "n": len(items), "items": items})
+
+# 限时 0 元租赁排在最前（查阅量最大）
+secs.sort(key=lambda x: 0 if x["gk"] == "line" else 1)
+
+# 评分与评分人数（官方 schema.org aggregateRating 口径：5 分制 + 人数）
+SCOREF = os.path.join(os.path.dirname(os.path.abspath(__file__)), "score.json")
+SCORE = json.load(open(SCOREF, encoding="utf-8")) if os.path.exists(SCOREF) else {}
+cnt_by_id = {}
+for r_ in rows:
+    if r_.get("b_id"):
+        cnt_by_id[str(r_["b_id"])] = r_.get("rating")
+for s_ in secs:
+    for it_ in s_["items"]:
+        b_ = it_.get("b")
+        if not b_:
+            continue
+        v_ = SCORE.get(b_)
+        if v_ and v_[0] is not None and "r" not in it_:
+            try:
+                it_["r"] = round(float(v_[0]), 1)
+            except Exception:
+                pass
+        rc_ = v_[1] if (v_ and len(v_) > 1 and v_[1] is not None) else cnt_by_id.get(b_)
+        if rc_:
+            it_["rc"] = rc_
+
+# ---- 现价 / 折扣 / 档案最低价 ----
+PRICEF = os.path.join(os.path.dirname(os.path.abspath(__file__)), "price.json")
+NCF = os.path.join(os.path.dirname(os.path.abspath(__file__)), "nc.json")
+PRICE = json.load(open(PRICEF, encoding="utf-8")) if os.path.exists(PRICEF) else {}
+
+EV_ZH = {"2025-12": "2025 메가 마크다운", "2026-02-100y": "8대 브랜드 백년대여",
+         "2026-05": "웹쏘 타이쿤", "2026-07": "웹쏘 백년대여",
+         "2026-09": "뿌리를 찾아서", "2026-12": "2026 메가 마크다운"}
+EV_DATE = {"2025-12": "2025.12", "2026-02-100y": "2026.02", "2026-05": "2026.05",
+           "2026-07": "2026.07", "2026-09": "2026.09", "2026-12": "2026.12"}
+
+NC = {}
+if os.path.exists(NCF):
+    _nc = json.load(open(NCF, encoding="utf-8"))
+    for r_ in _nc.get("rows", []):
+        if not r_.get("price"):
+            continue
+        k_ = norm(r_["t"])
+        slot = NC.setdefault(k_, {"p": r_["price"], "ev": r_["ev"], "dp": r_.get("dp"),
+                                  "bg": r_.get("badges") or [], "a": norm(r_["a"])})
+        if r_["price"] < slot["p"]:
+            slot.update({"p": r_["price"], "ev": r_["ev"], "dp": r_.get("dp"),
+                         "bg": r_.get("badges") or [], "a": norm(r_["a"])})
+
+price_hit = 0
+low_hit = 0
+for s_ in secs:
+    for it_ in s_["items"]:
+        b_ = it_.get("b")
+        pv = PRICE.get(b_) if b_ else None
+        if pv:
+            if pv.get("p"):
+                it_["p"] = pv["p"]
+                price_hit += 1
+            if pv.get("rp") and pv.get("p") and pv["rp"] > pv["p"]:
+                it_["rp"] = pv["rp"]
+            if (pv.get("dp") or 0) > 0:
+                it_["dp"] = round(float(pv["dp"]), 1)
+            if pv.get("cat"):
+                it_["cg"] = pv["cat"][:3]
+        nc_ = NC.get(norm(it_["t"]))
+        if nc_ and (not it_["a"] or nc_["a"] == norm(it_["a"])):
+            it_["pl"] = nc_["p"]
+            it_["ple"] = EV_DATE.get(nc_["ev"], nc_["ev"])
+            if nc_.get("dp"):
+                it_["pld"] = nc_["dp"]
+            low_hit += 1
+print("price_hit", price_hit, "low_hit", low_hit, "nc_keys", len(NC))
+
+# ---- 图书区按官方分类拆分：韩国小说 / 其他 ----
+_split = []
+for s_ in secs:
+    if s_["eid"] == 100813 and s_.get("key") == "book":
+        kr, ot = [], []
+        for it_ in s_["items"]:
+            cats = " ".join(it_.get("cg") or [])
+            (kr if "한국" in cats else ot).append(it_)
+        a_ = dict(s_, key="bk_kr", name="韩国小说", kor="한국소설", items=kr, n=len(kr))
+        b_ = dict(s_, key="bk_ot", name="其他图书", kor="해외·기타", items=ot, n=len(ot))
+        _split.extend([a_, b_])
+    else:
+        _split.append(s_)
+secs = _split
+
+line_ids = set()
+for s in secs:
+    if s["gk"] == "line":
+        line_ids.update(it["b"] for it in s["items"] if it["b"])
+for s in secs:
+    if s["gk"] != "line":
+        for it in s["items"]:
+            if it["b"] and it["b"] in line_ids:
+                it["ln"] = 1
+
+total = sum(s["n"] for s in secs)
+nocover = sum(1 for s in secs for it in s["items"] if not it["b"])
+print("total", total, "lineup", line_total, "multi", multi, "nocover", nocover)
+for s in secs:
+    print("  %-12s %-8s %-10s %d" % (s["g"], s["mid"] or "-", s["name"], s["n"]))
+
+DATA = json.dumps(secs, ensure_ascii=False, separators=(",", ":"))
+from datetime import datetime as _dt, timedelta as _td, timezone as _tz
+STAMP = _dt.now(_tz(_td(hours=9))).strftime("%Y-%m-%d %H:%M") + "（韩国时间）"
+META = json.dumps({"cz": CODE_ZH, "gm": GROUP_META, "stamp": STAMP}, ensure_ascii=False, separators=(",", ":"))
+
+TPL = r"""<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>RIDI 2026 年度大降价 · 全分类作品图录</title>
+<style>
+:root{
+  --bg:#f5f2ec; --panel:#fbf9f5; --card:#ffffff; --line:#e4ded3; --line2:#d3cabc;
+  --txt:#1e2733; --txt2:#44505f; --dim:#6a7686; --dim2:#8b96a4;
+  --acc:#1f5fd0; --acc-bg:#e8effc; --gold:#9a6210; --gold-bg:#fbf1dd;
+  --fav:#d81e46; --line-c:#6b34b8; --line-bg:#f0e9fb;
+  --cw:124px; --tf:12.6px;
+  --r:10px; --sh:0 1px 2px rgba(45,35,20,.07),0 1px 4px rgba(45,35,20,.05);
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--txt);
+  font:15px/1.62 "Microsoft YaHei","PingFang SC","Hiragino Sans GB","Malgun Gothic",system-ui,sans-serif;
+  font-weight:400}
+a{color:inherit;text-decoration:none}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+img{display:block}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+
+header{position:sticky;top:0;z-index:50;background:rgba(251,249,245,.95);
+  backdrop-filter:blur(12px);border-bottom:1px solid var(--line)}
+.hbar{display:flex;align-items:center;gap:12px;padding:12px clamp(12px,2.4vw,22px)}
+.icobtn{border:1px solid var(--line2);border-radius:9px;padding:8px 12px;font-size:13.5px;flex:none;
+  background:var(--card);color:var(--txt2);display:flex;align-items:center;gap:6px}
+.icobtn:hover{color:var(--acc);border-color:var(--acc)}
+.brand{min-width:0;flex:1}
+.brand b{display:flex;align-items:center;gap:2px;min-width:0;font-size:clamp(15px,2.2vw,18.5px);letter-spacing:.2px;font-weight:700;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--txt)}
+.brand b i{font-style:normal;color:var(--acc)}
+#sitetitle{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;font-size:clamp(16px,1.55vw,21px);letter-spacing:.2px}
+.brand span{display:block;margin-top:3px;font-size:clamp(11px,1.5vw,12.5px);color:var(--dim);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.brand span em{font-style:normal;color:var(--gold);font-weight:600}
+#q{width:clamp(160px,26vw,330px);flex:none;padding:10px 13px;border-radius:10px;
+  border:1px solid var(--line2);background:var(--card);color:var(--txt);font-size:14px;outline:none;box-shadow:var(--sh)}
+#q:focus{border-color:var(--acc);box-shadow:0 0 0 3px var(--acc-bg)}
+
+.wrap{display:flex;align-items:flex-start}
+aside{position:sticky;top:var(--hh,64px);width:clamp(250px,20vw,290px);flex:none;
+  height:calc(100vh - var(--hh,64px));overflow-y:auto;border-right:1px solid var(--line);
+  padding:13px 11px 28px;background:var(--panel)}
+body.toc-closed aside{display:none}
+.toc-h{display:flex;align-items:center;gap:8px;padding:2px 6px 10px;font-size:13px;color:var(--dim)}
+.toc-h b{font-size:14px;color:var(--txt);flex:1;font-weight:700}
+.toc-h button{border:1px solid var(--line2);border-radius:7px;padding:4px 9px;font-size:12px;
+  color: var(--txt2);background:var(--card)}
+.toc-h button:hover{color:var(--acc);border-color:var(--acc)}
+details.grp{border:1px solid var(--line);border-radius:10px;margin-bottom:10px;background:var(--card);overflow:hidden;box-shadow:var(--sh)}
+details.grp>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:8px;padding:11px 11px;font-size:14px;font-weight:600}
+details.grp>summary::-webkit-details-marker{display:none}
+details.grp .tag{font-size:11px;color:var(--dim);border:1px solid var(--line);border-radius:20px;padding:1px 8px;font-weight:400}
+details.grp em{margin-left:auto;font-style:normal;font-size:11.5px;color:var(--dim);font-weight:400;white-space:nowrap}
+details.grp summary .gt{flex:0 0 auto;white-space:nowrap}
+details.grp summary .tag{flex:1 1 auto;min-width:0;max-width:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.arw{width:7px;height:7px;border-right:1.7px solid var(--dim2);border-bottom:1.7px solid var(--dim2);
+  transform:rotate(45deg);transition:.2s;margin-left:2px;flex:none}
+details[open]>summary .arw{transform:rotate(-135deg)}
+.subs{padding:2px 7px 9px}
+details.mid{border-top:1px dashed var(--line);padding:1px 0}
+details.mid>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:6px;
+  padding:8px 7px;font-size:13.5px;color:var(--txt2);border-radius:7px;font-weight:600}
+details.mid>summary::-webkit-details-marker{display:none}
+details.mid>summary:hover{background:var(--bg)}
+details.mid em{margin-left:auto;font-style:normal;font-size:11.5px;color:var(--dim2);font-weight:400}
+.mids{padding-left:7px}
+label.sub{display:flex;align-items:center;gap:9px;padding:7px 7px;border-radius:8px;font-size:13.5px;cursor:pointer}
+label.sub:hover{background:var(--bg)}
+label.sub input{accent-color:var(--acc);width:16px;height:16px;flex:none;margin:0}
+label.sub span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+label.sub i{font-style:normal;font-size:12px;color:var(--dim2)}
+label.sub.off span,label.sub.off i{opacity:.42}
+.toolbar .tg{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;flex:0 0 auto;max-width:100%}
+.toolbar .tg .seg{flex:0 0 auto}
+.toolbar .tg .lab{flex:0 0 auto}
+#upd{font-weight:400;color:var(--dim)}
+#updline{font-size:11.5px;color:var(--dim);margin:6px 0 10px;line-height:1.55;padding:0 2px}
+#updline b{color:var(--txt2);font-weight:600}
+header .brand span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+header .brand .sub2{font-size:11.5px;color:var(--dim);margin-top:1px}
+.expname{width:266px;min-width:0;box-sizing:border-box;padding:5px 9px;border:1px solid var(--line);border-radius:8px;background:#fff;font:inherit;font-size:12.5px;color:var(--ink);outline:none}
+.expname:focus{border-color:var(--acc);box-shadow:0 0 0 3px var(--acc-bg)}
+.howto{margin:0 0 10px;border:1px solid var(--line);border-radius:10px;background:var(--panel);font-size:12.5px;color:var(--ink2)}
+.howto>summary{list-style:none;cursor:pointer;padding:9px 11px;font-weight:600;color:var(--ink);display:flex;align-items:center;gap:6px}
+.howto>summary::-webkit-details-marker{display:none}
+.howto>summary::before{content:"?";display:inline-flex;width:16px;height:16px;border-radius:50%;background:var(--acc);color:#fff;align-items:center;justify-content:center;font-size:11px}
+.howto .hi{margin-left:auto;font-weight:400;font-size:11px;color:var(--dim)}
+.howto ol{margin:2px 0 6px;padding:0 12px 0 28px;line-height:1.75}
+.howto li{margin:2px 0}
+.howto b{color:var(--ink)}
+.howto .hint{margin:6px 12px 10px;padding-top:7px;border-top:1px dashed var(--line);color:var(--dim);line-height:1.65;font-size:11.5px}
+.favrow{display:flex;align-items:center;gap:9px;padding:10px 11px;border:1px solid var(--line);
+  border-radius:10px;background:var(--card);font-size:14px;cursor:pointer;margin-bottom:10px;
+  box-shadow:var(--sh);font-weight:600}
+.favrow.on{border-color:var(--fav);color:var(--fav);background:#fff6f8}
+.favrow i{margin-left:auto;font-style:normal;font-size:12px;color:var(--dim);font-weight:400}
+.gnote{font-size:12px;color:var(--txt2);line-height:1.65;padding:8px 10px;margin:0 0 10px;
+  overflow-wrap:anywhere;word-break:break-word;min-width:0;
+  border-left:3px solid var(--line-c);background:var(--line-bg);border-radius:0 8px 8px 0}
+.gnote a{color:var(--acc);text-decoration:underline;text-underline-offset:2px;font-weight:600}
+.note{border:1px dashed var(--line2);border-radius:10px;padding:10px 11px;font-size:11.5px;
+  color:var(--dim);line-height:1.75;background:var(--card)}
+.note b{color:var(--txt2);font-weight:600}
+
+main{min-width:0;padding:0 clamp(11px,2.2vw,24px) 80px}
+.maincol{flex:1;min-width:0;display:flex;flex-direction:column}
+.toolbar{border-bottom:1px solid var(--line);background:var(--panel);
+  margin:0 calc(clamp(11px,2.2vw,24px) * -1) clamp(10px,1.6vw,16px);
+  padding:10px clamp(11px,2.2vw,24px)}
+.toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;row-gap:9px}
+.toolbar .lab{font-size:12.5px;color:var(--dim)}
+.seg{display:flex;flex:0 0 auto;border:1px solid var(--line2);border-radius:9px;overflow:hidden;background:var(--card)}
+.seg button{flex:0 0 auto;padding:6px 10px;font-size:12.5px;color:var(--txt2);border-right:1px solid var(--line);white-space:nowrap}
+.seg button:last-child{border-right:0}
+.seg button.on{background:var(--acc);color:#fff;font-weight:600}
+.act{border:1px solid var(--line2);border-radius:9px;padding:7px 13px;font-size:13px;background:var(--card);
+  color:var(--txt2);box-shadow:var(--sh)}
+.act:hover{color:var(--acc);border-color:var(--acc)}
+.act.primary{background:var(--acc);color:#fff;border-color:var(--acc);font-weight:600}
+.act.primary:hover{background:#1a52b8;color:#fff}
+.act:disabled{opacity:.45;cursor:default}
+
+section.sc{margin-bottom:clamp(22px,2.8vw,34px);scroll-margin-top:calc(var(--hh,64px) + 12px)}
+#main section.sc{content-visibility:auto;contain-intrinsic-size:auto 1200px}
+.sh{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;padding:0 0 10px;
+  border-bottom:1px solid var(--line);margin-bottom:16px}
+.sh h2{margin:0;font-size:clamp(15.5px,2vw,18px);font-weight:700;color:var(--txt)}
+.sh .gr{font-size:12px;color:var(--dim);border:1px solid var(--line);border-radius:20px;padding:2px 9px;background:var(--panel)}
+.sh .ev{font-size:12px;color:var(--acc)}
+.sh .ev a{text-decoration:underline;text-underline-offset:2px}
+.sh .cnt{margin-left:auto;font-size:12.5px;color:var(--dim)}
+.ghead{margin:2px 0 14px;padding-top:4px}
+.ghead h1{margin:0;font-size:clamp(17px,2.4vw,21px);font-weight:700;letter-spacing:.2px}
+.ghead .k{font-size:12.5px;color:var(--dim);margin-top:3px}
+.ghead .d{font-size:12.5px;color:var(--txt2);margin-top:8px;line-height:1.75;max-width:820px;
+  background:var(--line-bg);border:1px solid #e2d6f3;border-radius:9px;padding:9px 12px;
+  max-width:100%;overflow-wrap:anywhere;word-break:break-word}
+.ghead .d b{color:var(--line-c)}
+.ghead .d a{color:var(--acc);font-weight:600;text-decoration:underline;text-underline-offset:2px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--cw),1fr));
+  gap:clamp(12px,1.7vw,18px) clamp(9px,1.3vw,14px)}
+.card{position:relative;display:flex;flex-direction:column;min-width:0}
+.th{position:relative;display:block;width:100%;padding:0;border:0;background:var(--card);
+  border-radius:var(--r);overflow:hidden;aspect-ratio:225/319;box-shadow:var(--sh);cursor:zoom-in}
+.th img{width:100%;height:100%;object-fit:cover;transition:transform .25s}
+.card:hover .th img{transform:scale(1.03)}
+.th .ph{width:100%;height:100%;display:flex;align-items:center;justify-content:center;color:var(--dim2);
+  font-size:11.5px;background:repeating-linear-gradient(45deg,#efe9df,#efe9df 8px,#e6dfd3 8px,#e6dfd3 16px)}
+.ctl{display:flex;flex-wrap:wrap;gap:2px;margin-top:7px}
+.ctl:empty{display:none}
+.ctl .chip{position:static}
+.chip{font-size:9.5px;line-height:1.55;padding:0 5px;border-radius:5px;background:rgba(255,255,255,.93);
+  border:1px solid var(--line2);color:var(--txt2);white-space:nowrap}
+.chip.own{background:var(--acc);border-color:transparent;color:#fff;font-weight:600}
+.chip.alt{border-style:dashed;border-color:#d9a441;color:var(--gold);background:rgba(251,241,221,.95)}
+.chip.line{background:var(--line-c);border-color:transparent;color:#fff;font-weight:600}
+.chip.off{background:#c0392b;border-color:transparent;color:#fff;font-weight:700}
+.chip.low{background:#1f7a4d;border-color:transparent;color:#fff;font-weight:700}
+.lbprice{margin-top:2px;font-size:13px;line-height:1.7;color:var(--txt2);border-top:1px dashed var(--line);padding-top:6px}
+.lbprice b{color:#c0392b}
+.lbprice .lp{color:#1f7a4d;font-weight:600}
+.fav{position:absolute;right:4px;top:4px;width:28px;height:28px;border-radius:50%;
+  background:rgba(255,255,255,.92);color:var(--dim);font-size:15px;line-height:1;display:flex;
+  align-items:center;justify-content:center;box-shadow:var(--sh);opacity:.8;transition:.15s}
+.fav:hover,.card:hover .fav,.fav.on{opacity:1}
+.fav.on{color:var(--fav);background:#fff}
+.selbox{position:absolute;left:5px;bottom:5px;width:24px;height:24px;border-radius:6px;
+  border:2px solid #fff;background:rgba(30,39,51,.35);color:#fff;font-size:14px;display:flex;
+  align-items:center;justify-content:center;box-shadow:var(--sh)}
+.selbox.on{background:var(--acc);border-color:#fff}
+.tt{display:block;margin-top:8px;font-size:var(--tf);line-height:1.45;font-weight:600;
+  width:100%;text-align:left;padding:0;border:0;background:none;cursor:copy;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;color:var(--txt)}
+.tt:hover{color:var(--acc)}
+.tz{margin-top:3px;font-size:calc(var(--tf) - 1.1px);color:var(--txt2);line-height:1.42;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.rt{margin-top:4px;font-size:11.5px;color:var(--gold);font-weight:600}
+.au{margin-top:2px;font-size:11.5px;color:var(--dim2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.go{margin-top:5px;align-self:flex-start;font-size:11.5px;color:var(--acc);border:1px solid var(--acc-bg);
+  background:var(--acc-bg);border-radius:6px;padding:2px 8px}
+.go:hover{background:var(--acc);color:#fff;border-color:var(--acc)}
+.more{display:block;width:100%;margin-top:16px;padding:10px;border:1px dashed var(--line2);
+  border-radius:10px;color:var(--dim);font-size:13px;background:var(--panel)}
+.more:hover{color:var(--acc);border-color:var(--acc);background:var(--card)}
+.empty{padding:28px 0;color:var(--dim);font-size:13.5px}
+
+#jump{position:fixed;right:clamp(10px,1.6vw,18px);bottom:clamp(12px,2vw,22px);
+  display:flex;flex-direction:column;gap:8px;z-index:60}
+#jump button{width:42px;height:42px;border-radius:50%;background:var(--card);border:1px solid var(--line2);
+  color:var(--txt2);font-size:16px;display:flex;align-items:center;justify-content:center;
+  box-shadow:0 4px 14px rgba(45,35,20,.16);opacity:0;pointer-events:none;transition:.2s}
+#jump.show button{opacity:1;pointer-events:auto}
+#jump button:hover{color:var(--acc);border-color:var(--acc)}
+
+/* 灯箱 */
+#lb{position:fixed;inset:0;z-index:90;display:none;background:rgba(28,22,14,.62);
+  backdrop-filter:blur(3px);padding:clamp(10px,3vw,32px)}
+#lb.on{display:flex;align-items:center;justify-content:center}
+.lbcard{background:var(--card);border-radius:14px;max-width:min(920px,96vw);max-height:94vh;overflow:auto;
+  display:flex;gap:clamp(12px,2.4vw,24px);padding:clamp(12px,2.4vw,22px);box-shadow:0 18px 60px rgba(0,0,0,.35)}
+.lbcard img{width:clamp(180px,26vw,300px);height:auto;border-radius:10px;flex:none;box-shadow:var(--sh)}
+.lbinfo{min-width:0;display:flex;flex-direction:column;gap:8px;font-size:14px}
+.lbinfo h3{margin:0;font-size:clamp(15px,2vw,19px);font-weight:700;line-height:1.4;word-break:keep-all}
+.lbinfo .zh{color:var(--txt2)}
+.lbinfo .au{color:var(--dim);font-size:13px;white-space:normal}
+.lbinfo .meta{font-size:12.5px;color:var(--dim)}
+.lbbtns{display:flex;flex-wrap:wrap;gap:8px;margin-top:auto;padding-top:10px}
+.lbclose{position:absolute;top:8px;right:12px;font-size:26px;color:#fff;line-height:1;padding:6px 10px}
+
+#toast{position:fixed;left:50%;bottom:26px;transform:translate(-50%,14px);z-index:120;
+  background:#1e2733;color:#fff;font-size:13.5px;padding:9px 16px;border-radius:10px;opacity:0;
+  transition:.22s;pointer-events:none;max-width:86vw}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+
+footer{border-top:1px solid var(--line);padding:20px clamp(12px,2.4vw,24px) 34px;
+  font-size:12px;color:var(--dim);line-height:1.85;background:var(--panel)}
+footer b{color:var(--txt2)}
+.disc{margin-top:10px;padding:10px 12px;border:1px solid var(--line);border-radius:9px;
+  background:var(--card);color:var(--dim);max-width:980px;font-size:11.5px}
+.card{contain:layout paint}
+.overlay{position:fixed;inset:0;background:rgba(28,22,14,.42);z-index:40;opacity:0;visibility:hidden;transition:opacity .18s,visibility .18s;will-change:opacity}
+
+@media (max-width:1000px){
+  header{backdrop-filter:none;background:#fbf9f5}
+  .th img,.fav,.selbox{transition:none}
+  .lb{backdrop-filter:none;background:rgba(24,18,12,.72)}
+  #main section.sc{content-visibility:auto;contain-intrinsic-size:auto 900px}
+
+  aside{position:fixed;left:0;top:0;bottom:0;height:100%;z-index:45;width:min(88vw,330px);
+    transform:translateX(-102%);transition:transform .22s ease-out;padding-top:calc(var(--hh,72px) + 12px);
+    box-shadow:2px 0 10px rgba(45,35,20,.10);will-change:transform;backface-visibility:hidden}
+  body.toc-open aside{transform:none}
+  body.toc-open .overlay{opacity:1;visibility:visible}
+  body.toc-closed aside{display:none}
+  .hbar{padding:10px clamp(10px,3vw,16px) 11px;flex-wrap:wrap}
+  .brand{order:1}
+  #q{order:3;flex:1 1 100%;width:100%;font-size:15px}
+  .lbfcard{flex-direction:column}
+  .lbcard{flex-direction:column;align-items:center;text-align:center}
+  .lbinfo{align-items:center;text-align:center}
+  .lbbtns{justify-content:center}
+}
+@media (max-width:620px){ .grid{gap:12px 8px} }
+@media (max-width:760px){
+  .hbar{row-gap:8px}
+  .brand{flex:1 1 100%;order:2}
+  #sitetitle{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.28;
+    font-size:15.5px;display:block}
+  .brand span{white-space:normal;font-size:11px;line-height:1.35;margin-top:2px}
+  #q{order:3}
+}
+@media (max-width:700px){ .toolbar .lab.sz,.toolbar .lab.st,.toolbar .lab.dl{display:none}
+ .toolbar{gap:7px;row-gap:7px;padding:8px clamp(9px,2.4vw,12px);margin:0 0 10px}
+ .toolbar .seg button{padding:6px 9px;font-size:12px}
+ .toolbar .tg{flex-wrap:wrap;row-gap:4px} .toolbar .wname{flex:1 1 100%} .expname{width:100%;flex:1} .toolbar .lab{font-size:11.5px} #favview .toolbar .lab:last-of-type{display:none} }
+/* v5 */
+.ren{border:0;background:none;color:var(--dim2);font-size:12px;cursor:pointer;padding:0 0 0 6px;vertical-align:1px}
+.ren:hover{color:var(--acc)}
+#sitetitle{outline:none}
+body.nozh .tz,body.nozh .lbz{display:none}
+body.nogo .acts .go{display:none}
+.rt{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.rt .rk{color:var(--line-c);font-size:11px;font-weight:600}
+.gbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:2px 0 14px}
+.gchip{border:1px solid var(--line2);background:var(--card);border-radius:999px;padding:5px 12px;font-size:12.5px;
+  cursor:pointer;color:var(--txt2);display:inline-flex;gap:6px;align-items:center}
+.gchip.on{background:var(--acc-bg);border-color:#bcd0f2;color:var(--acc);font-weight:600}
+.gchip i{font-style:normal;color:var(--dim2);font-size:11px;font-weight:400}
+.gchip.add{border-style:dashed;color:var(--dim)}
+.gchip.act2{background:none;border-color:var(--line);font-size:12px;color:var(--dim)}
+.acts{display:flex;gap:6px;align-items:center;margin-top:6px}
+.acts .go{margin-top:0}
+.mv{border:1px solid var(--line);background:var(--card);border-radius:7px;padding:3px 8px;font-size:11.5px;
+  color:var(--txt2);cursor:pointer;white-space:nowrap}
+.mv:hover{border-color:#bcd0f2;color:var(--acc)}
+#gmenu{position:fixed;z-index:90;background:var(--card);border:1px solid var(--line);border-radius:10px;
+  box-shadow:0 12px 30px rgba(30,40,60,.18);padding:6px;min-width:180px;display:none;max-height:62vh;overflow:auto}
+#gmenu.on{display:block}
+#gmenu button{display:block;width:100%;text-align:left;border:0;background:none;padding:8px 10px;font-size:13px;
+  border-radius:7px;cursor:pointer;color:var(--txt)}
+#gmenu button:hover{background:var(--bg)}
+#gmenu .sep{height:1px;background:var(--line);margin:4px 2px}
+.bk{display:flex;gap:7px;margin-top:9px}
+.bk button{flex:1;font-size:11.5px;padding:5px 0;border:1px solid var(--line2);background:var(--card);
+  border-radius:6px;cursor:pointer;color:var(--dim)}
+.bk button:hover{color:var(--acc);border-color:#bcd0f2}
+</style>
+</head>
+<body>
+<header>
+  <div class="hbar">
+    <button class="icobtn" id="tocToggle" title="展开/收起目录">☰ 目录</button>
+    <div class="brand">
+      <b><span id="sitetitle">RIDI 2026 年度大降价 · 全分类作品图录</span></b>
+      <span class="sub1">메가 마크다운 · 24,298 册 · 18 个分类 · <em>中文译名仅供参考</em></span>
+      <span class="sub2" id="upd">数据更新 __BUILD_STAMP__ · 价格与折扣以官网为准</span>
+    </div>
+    <input id="q" type="search" placeholder="搜韩语原名 / 中文译名 / 作者" autocomplete="off">
+  </div>
+</header>
+<div class="wrap">
+  <aside id="side">
+    <details class="howto" id="howto">
+      <summary>使用说明 <span class="hi">点开看 9 条</span></summary>
+      <ol>
+        <li><b>找书</b>：右侧顶部搜索框输入韩语原名、中文译名或作者，边打边筛。</li>
+        <li><b>按分类看</b>：目录里点分类名即跳到该区块；点章节箭头可整段收起。</li>
+        <li><b>看大图</b>：点封面开大图，图里可「打开官网」「复制书名」「收藏」。</li>
+        <li><b>复制书名</b>：点书名文字即复制，方便去官网粘贴搜索。</li>
+        <li><b>收藏</b>：点封面右上角 ♡；收藏在本机，不上传、其他人看不到。</li>
+        <li><b>整理收藏</b>：进「★ 我的收藏」，用「＋新建分类」自建书单，卡片下方「归类」把书移进去。</li>
+        <li><b>分享书单</b>：收藏页选中若干本 → 「导出图片」，得到一张可直接发出去的 PNG。</li>
+        <li><b>换排版</b>：顶部「封面大小」四档、「中文译名」「官网按钮」可显隐；左上「☰ 目录」可整栏收起。</li>
+        <li><b>按评分排</b>：顶部「排序」可选默认 / 评分 / 人数 / 综合（综合按评分与人数加权，避免只有几个评价的书冲顶）。</li>
+      </ol>
+      <p class="hint">下次打开会自动回到上次看到的位置。数据只存在这台设备的浏览器里，换浏览器或换网址就看不到旧数据，可先在「关于本站」里导出备份。</p>
+    </details>
+    <div class="toc-h"><b>目录</b><button id="all">全选</button><button id="none">清空</button></div>
+    <div class="favrow" id="favrow"><span>★ 我的收藏</span><i id="favcnt">0</i></div>
+    <div id="toc"></div>
+    <div class="upd" id="updline">数据抓取：<b>__BUILD_STAMP__</b>　折扣与价格以官网实时为准。</div>
+    <div class="note"><b>关于本站</b><br>
+      非官方粉丝整理，只为方便检索活动书目与跳转购买，不涉及任何盈利行为，与 리디주식회사（RIDI Corp.）无隶属关系。书名、封面、评分等权利归原作者与权利方，点击「官网」即回到官方页面。
+      <div class="bk"><button id="bkexp">导出我的数据</button><button id="bkimp">导入数据</button></div></div>
+  </aside>
+  <div class="maincol">
+    <div class="toolbar" id="scalebar"></div>
+    <main id="main"></main>
+    <div id="favview" hidden></div>
+  </div>
+</div>
+<div class="overlay" id="ov"></div>
+<div id="jump"><button id="top" title="回到顶部">↑</button><button id="bot" title="到底部">↓</button></div>
+
+<div id="lb"><button class="lbclose" id="lbClose" aria-label="关闭">×</button>
+  <div class="lbcard">
+    <img id="lbimg" alt="">
+    <div class="lbinfo">
+      <h3 id="lbt"></h3>
+      <div class="zh" id="lbz"></div>
+      <div class="au" id="lba"></div>
+      <div class="meta" id="lbm"></div>
+      <div class="lbprice" id="lbp"></div>
+      <div class="lbbtns">
+        <a class="act primary" id="lbgo" target="_blank" rel="noopener">打开官网 ↗</a>
+        <button class="act" id="lbcopy">复制书名</button>
+        <button class="act" id="lbfav">收藏</button>
+      </div>
+    </div>
+  </div>
+</div>
+<div id="toast"></div>
+
+<footer>
+  数据抓取于 2026-12-01 · 共 <b id="totalvis">24,298</b> 册 · 当前视图 <b id="viewname">全部</b><br>
+  封面与作品页链接均指向 Ridibooks 官方 CDN · 中文译名仅供参考 · 收藏与阅读位置只保存在本机浏览器
+  <div class="disc">声明：本页为非官方的书目检索辅助页面，仅为提供活动购买检索便利，不提供任何内容下载、不涉及任何盈利行为，与 리디주식회사（RIDI Corp.）及其关联方无隶属或合作关系。页面所展示的作品名称、作者、封面、评分等著作权与商标权归原权利人所有；如有权利人提出下架要求，将立即移除相关内容。</div>
+  <div class="disc"><b>价格与折扣说明：</b>页面中的现价、折扣率与「档案最低价」均为抓取时刻的官方页面快照，活动期间可能随时变动，<b>下单前请以官网页面显示为准</b>。「档案最低价」= 本站历次抓取与公开活动档案中见过的最低价，不等于官方全量历史最低价。</div>
+</footer>
+<script>
+const SECTIONS = __DATA__;
+const META = __META__;
+const PAGE = innerWidth <= 700 ? 60 : (innerWidth <= 1100 ? 96 : 130), STEP = 180;
+const SCALES = [[96, "紧凑", 10.8], [124, "标准", 12.4], [156, "大", 13.8], [196, "特大", 15.4]];
+
+const LS = "ridi.v3";
+const OLD_FAV = "ridi_fav_v2", OLD_POS = "ridi_pos_v2";
+
+const state = {
+  sel: new Set(SECTIONS.map(s => s.key)), q: "", cap: {}, fav: {}, favOnly: false, hideGo: false, expName: "",
+  scale: 1, tocClosed: false, pick: new Set(), hideZh: false, fg: "", shownMain: 0, sort: "def", dl: true
+};
+SECTIONS.forEach(s => state.cap[s.key] = PAGE);
+
+const byKey = {};
+SECTIONS.forEach(s => s.items.forEach(it => { byKey[keyOf(it)] = { it: it, sec: s }; }));
+
+function readStore() {
+  let d = null;
+  try { d = JSON.parse(localStorage.getItem(LS) || "null"); } catch (e) {}
+  if (!d || typeof d !== "object") d = {};
+  if (!d.fav || typeof d.fav !== "object") d.fav = {};
+  if (!Object.keys(d.fav).length) {
+    try {
+      const old = JSON.parse(localStorage.getItem(OLD_FAV) || "[]");
+      if (Array.isArray(old)) old.forEach(k => { if (typeof k === "string") d.fav[k] = { k: k }; });
+    } catch (e) {}
+  }
+  if (!d.pos) {
+    try {
+      const p = JSON.parse(localStorage.getItem(OLD_POS) || "null");
+      if (p && typeof p === "object") d.pos = p;
+    } catch (e) {}
+  }
+  if (!d.ui || typeof d.ui !== "object") d.ui = {};
+  if (!Array.isArray(d.groups)) d.groups = [];
+  return d;
+}
+const store = readStore();
+state.fav = store.fav;
+if (store.pos) {
+  if (Array.isArray(store.pos.sel) && store.pos.sel.length) {
+    const set = new Set(store.pos.sel.filter(k => SECTIONS.some(s => s.key === k)));
+    if (set.size) state.sel = set;
+  }
+  if (store.pos.q) state.q = store.pos.q;
+  if (store.pos.cap) for (const k in store.pos.cap) if (state.cap[k] != null) state.cap[k] = Math.max(PAGE, store.pos.cap[k] | 0);
+  if (typeof store.pos.scale === "number") state.scale = Math.max(0, Math.min(3, store.pos.scale));
+  if (store.pos.tocClosed) state.tocClosed = true;
+  if (store.pos.hideZh) state.hideZh = true;
+  if (store.ui && store.ui.hideGo) state.hideGo = true;
+  if (store.ui && store.ui.expName) state.expName = store.ui.expName;
+  if (store.ui && store.ui.sort) state.sort = store.ui.sort;
+  if (store.ui && typeof store.ui.dl === "boolean") state.dl = store.ui.dl;
+}
+
+let saveT = 0;
+function firstVisibleKey() {
+  const hh = (document.querySelector("header") || { offsetHeight: 60 }).offsetHeight + 10;
+  const nodes = document.querySelectorAll("#main .card");
+  for (let i = 0; i < nodes.length; i++) {
+    const r = nodes[i].getBoundingClientRect();
+    if (r.bottom > hh + 4) return nodes[i].dataset.k || "";
+  }
+  return "";
+}
+function saveNow() {
+  try {
+    store.fav = state.fav;
+    store.groups = store.groups || [];
+    store.ui = store.ui || {};
+    store.ui.hideZh = state.hideZh;
+  store.ui.hideGo = state.hideGo;
+  store.ui.expName = state.expName || "";
+  store.ui.sort = state.sort;
+  store.ui.dl = state.dl;
+    store.pos = { y: Math.round(window.scrollY), k: state.favOnly ? "" : firstVisibleKey(),
+                  q: state.q, sel: [...state.sel], cap: state.cap,
+                  scale: state.scale, tocClosed: state.tocClosed, hideZh: state.hideZh, v: 5 };
+    store.v = 5;
+    localStorage.setItem(LS, JSON.stringify(store));
+  } catch (e) {}
+}
+function saveLater() { clearTimeout(saveT); saveT = setTimeout(saveNow, 350); }
+addEventListener("scroll", saveLater, { passive: true });
+addEventListener("beforeunload", saveNow);
+addEventListener("pagehide", saveNow);
+document.addEventListener("visibilitychange", () => { if (document.hidden) saveNow(); });
+
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+function keyOf(it) { if (it._k) return it._k; it._k = it.b || ("x" + (it.t + it.a).split("").reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7)); return it._k; }
+const urlOf = it => it.b ? "https://ridibooks.com/books/" + it.b : "https://ridibooks.com/search?q=" + encodeURIComponent(it.t);
+const COVER_SZ = ["medium", "large", "xlarge", "xxlarge"];
+const szIdx = () => Math.min(3, (state.scale || 0) + (devicePixelRatio >= 2 ? 1 : 0));
+const imgOf = it => it.b ? "https://img.ridicdn.net/cover/" + it.b + "/" + COVER_SZ[szIdx()] : "";
+function match(it, q) {
+  if (!it._s) it._s = (it.t + "\u0001" + it.z + "\u0001" + it.a).toLowerCase();
+  return it._s.indexOf(q) >= 0;
+}
+
+function chips(it, sec) {
+  const out = [];
+  if (sec.gk === "line") out.push(["0元租赁", "line", "来自限时 0 元租赁活动" + (it.big ? "；本书也收录于主线活动" : "")]);
+  else if (it.ln) out.push(["0元租赁", "line", "本书也出现在限时 0 元租赁活动页"]);
+  if (it.dp > 0) out.push(["-" + (Math.round(it.dp * 10) / 10) + "%", "off",
+    "官网现价 " + won(it.p) + (it.rp ? "（原价 " + won(it.rp) + "）" : "") + " · 抓取时折扣，以官网为准"]);
+  if (it.pl && it.p && it.p <= it.pl) out.push(["史低", "low",
+    "当前价 " + won(it.p) + " 不高于档案最低价 " + won(it.pl) + "（" + (it.ple || "") + "）"]);
+  if (it.f && it.f.length) {
+    it.f.forEach(c => out.push([META.cz[c] || c, c === sec.code ? "own" : "alt",
+      c === sec.code ? "本书在本分类的售卖形式" : "该书另有" + (META.cz[c] || c) + "版"]));
+  } else if (sec.code) {
+    out.push([META.cz[sec.code] || sec.code, "own", "本书在本分类的售卖形式"]);
+  }
+  return out.map(c => '<span class="chip ' + c[1] + '" title="' + esc(c[2]) + '">' + esc(c[0]) + "</span>").join("");
+}
+
+function won(v) { return v == null ? "-" : "₩" + Number(v).toLocaleString("en-US"); }
+function ratingHtml(it) {
+  if (!it.r) return "";
+  const n = Number(it.rc);
+  const cnt = it.rc && isFinite(n) ? " (" + n.toLocaleString("en-US") + ")" : "";
+  return '<div class="rt">★ ' + esc(it.r) + cnt + "</div>";
+}
+
+function card(it, sec, opts) {
+  const k = keyOf(it), on = !!state.fav[k], img = imgOf(it);
+  const th = img ? '<img loading="lazy" decoding="async" src="' + img + '" alt="">' : '<div class="ph">无封面</div>';
+  const rt = ratingHtml(it, sec);
+  const pick = (opts && opts.pick) ? '<span class="selbox' + (state.pick.has(k) ? " on" : "") + '">' + (state.pick.has(k) ? "✓" : "") + "</span>" : "";
+  return '<article class="card" data-k="' + esc(k) + '">' +
+    '<button class="th" data-k="' + esc(k) + '" title="点击放大封面">' + th +
+      pick + "</button>" +
+    '<button class="fav' + (on ? " on" : "") + '" data-k="' + esc(k) + '" title="收藏 / 取消收藏">' + (on ? "♥" : "♡") + "</button>" +
+    (chips(it, sec) ? '<div class="ctl">' + chips(it, sec) + "</div>" : "") +
+    '<button class="tt" data-k="' + esc(k) + '" title="点击复制书名">' + esc(it.t) + "</button>" +
+    (it.z ? '<div class="tz">' + esc(it.z) + "</div>" : "") + rt +
+    '<div class="au">' + esc(it.a) + "</div>" +
+    '<div class="acts"><a class="go" href="' + esc(urlOf(it)) + '" target="_blank" rel="noopener">官网 ↗</a>' +
+    ((opts && opts.move) ? '<button class="mv" data-k="' + esc(k) + '" title="移动到收藏分类">归类</button>' : "") +
+    "</div></article>";
+}
+
+const mainEl = document.getElementById("main");
+const titleOf = sec => sec.mid ? sec.mid + " · " + sec.name : sec.name;
+
+function sectionHtml(sec, list) {
+  const cap = state.cap[sec.key] || PAGE, slice = list.slice(0, cap);
+  const ev = sec.eid ? '<span class="ev"><a href="https://ridibooks.com/event/' + sec.eid +
+    '" target="_blank" rel="noopener">活动页</a></span>' : "";
+  let h = '<section class="sc" id="sec-' + sec.key + '"><div class="sh"><h2>' + esc(titleOf(sec)) +
+    '</h2><span class="gr">' + esc(sec.kor) + "</span>" + ev + '<span class="cnt">' + list.length + " 册</span></div>" +
+    '<div class="grid">' + slice.map(it => card(it, sec)).join("") + "</div>";
+  if (list.length > cap) h += '<button class="more" data-k="' + sec.key + '">显示更多（还有 ' + (list.length - cap) + " 册）</button>";
+  if (!list.length) h += '<div class="empty">没有匹配的作品</div>';
+  return h + "</section>";
+}
+
+function favItems() {
+  const out = [];
+  Object.keys(state.fav).forEach(k => {
+    const hit = byKey[k];
+    if (hit) out.push(hit);
+    else {
+      const m = state.fav[k];
+      if (m && m.t) out.push({ it: { b: /^\d+$/.test(k) ? k : "", t: m.t, z: m.z || "", a: m.a || "", f: [], _k: k },
+                               sec: { gk: "x", code: "", kor: "" } });
+    }
+  });
+  return out;
+}
+
+function groupsOf() {
+  if (!Array.isArray(store.groups)) store.groups = [];
+  return store.groups;
+}
+function fgroupOf(k) { const f = state.fav[k]; return (f && f.g) || ""; }
+function visibleFav() {
+  const all = favItems();
+  if (!state.fg) return all;
+  if (state.fg === "__none") return all.filter(x => !fgroupOf(keyOf(x.it)));
+  return all.filter(x => fgroupOf(keyOf(x.it)) === state.fg);
+}
+function renderFav() {
+  const all = favItems(), arr = visibleFav(), gs = groupsOf(), fg = state.fg || "";
+  const pickAll = arr.length > 0 && arr.every(x => state.pick.has(keyOf(x.it)));
+  let gbar = '<div class="gbar"><span style="font-size:12.5px;color:var(--dim)">收藏分类</span>';
+  gbar += '<button class="gchip' + (fg === "" ? " on" : "") + '" data-g="">全部 <i>' + all.length + "</i></button>";
+  const un = all.filter(x => !fgroupOf(keyOf(x.it))).length;
+  gbar += '<button class="gchip' + (fg === "__none" ? " on" : "") + '" data-g="__none">未分类 <i>' + un + "</i></button>";
+  gs.forEach(g => {
+    const n = all.filter(x => fgroupOf(keyOf(x.it)) === g.id).length;
+    gbar += '<button class="gchip' + (fg === g.id ? " on" : "") + '" data-g="' + esc(g.id) + '">' + esc(g.name) + " <i>" + n + "</i></button>";
+  });
+  gbar += '<button class="gchip add" id="gNew">＋ 新建分类</button>';
+  if (fg && fg !== "__none") gbar += '<button class="gchip act2" id="gRen">重命名</button><button class="gchip act2" id="gDel">删除</button>';
+  gbar += "</div>";
+
+  const bar = '<div class="toolbar"><span class="lab">分享：</span>' +
+    '<button class="act" id="pickAll">' + (pickAll ? "取消全选" : "全选收藏") + "</button>" +
+    '<button class="act" id="pickNone">清空选择</button>' +
+    '<button class="act primary" id="pickExport"' + (state.pick.size ? "" : " disabled") + ">导出图片（" + state.pick.size + " 册）</button>" +
+    '<span class="tg wname"><span class="lab">书单名</span><input id="expName" class="expname" maxlength="40" ' +
+    'placeholder="默认：' + SHARE_TITLE_DEF + '" value="' + esc(state.expName || "") + '"></span>' +
+    '<span class="lab">点封面左下角方框选择</span></div>';
+
+  const head = '<section class="sc" id="sec-fav"><div class="sh"><h2>★ 我的收藏</h2>' +
+    '<span class="gr">本机保存 · 不上传</span><span class="cnt">' + all.length + " 册</span></div>" + gbar;
+  if (!all.length) return head + bar + '<div class="empty">还没有收藏。点封面右上角的 ♡ 加进来，只存在你自己的浏览器里；收藏后可用「归类」分到自建分类。</div></section>';
+  if (!arr.length) return head + bar + '<div class="empty">这个分类里还没有书。点书封面下方的「归类」把收藏移进来。</div></section>';
+  return head + bar + '<div class="grid">' + arr.map(x => card(x.it, x.sec, { pick: 1, move: 1 })).join("") + "</div></section>";
+}
+
+function bindFavBar() {
+  const g = id => document.getElementById(id);
+  if (g("pickAll")) g("pickAll").onclick = () => {
+    const arr = visibleFav();
+    const all = arr.every(x => state.pick.has(keyOf(x.it)));
+    arr.forEach(x => all ? state.pick.delete(keyOf(x.it)) : state.pick.add(keyOf(x.it)));
+    apply();
+  };
+  if (g("pickNone")) g("pickNone").onclick = () => { state.pick.clear(); apply(); };
+  if (g("pickExport")) g("pickExport").onclick = () => exportShare();
+  if (g("expName")) {
+    g("expName").value = state.expName || "";
+    g("expName").oninput = e => { state.expName = e.target.value; saveLater(); };
+  }
+  document.querySelectorAll("#favview .gchip[data-g]").forEach(b => { b.onclick = () => { state.fg = b.dataset.g; apply(); }; });
+  if (g("gNew")) g("gNew").onclick = () => {
+    const name = prompt("新建收藏分类的名称：", "");
+    if (!name || !name.trim()) return;
+    const id = "g" + Date.now().toString(36);
+    groupsOf().push({ id: id, name: name.trim() });
+    state.fg = id; saveNow(); apply();
+  };
+  if (g("gRen")) g("gRen").onclick = () => {
+    const grp = groupsOf().find(x => x.id === state.fg); if (!grp) return;
+    const name = prompt("重命名分类：", grp.name);
+    if (!name || !name.trim()) return;
+    grp.name = name.trim(); saveNow(); apply();
+  };
+  if (g("gDel")) g("gDel").onclick = () => {
+    const grp = groupsOf().find(x => x.id === state.fg); if (!grp) return;
+    if (!confirm("删除分类「" + grp.name + "」？里面的书会回到「未分类」。")) return;
+    store.groups = groupsOf().filter(x => x.id !== grp.id);
+    Object.keys(state.fav).forEach(k => { if (state.fav[k] && state.fav[k].g === grp.id) delete state.fav[k].g; });
+    state.fg = ""; saveNow(); apply();
+  };
+}
+
+function syncTocCounts(q) {
+  SECTIONS.forEach(sec => {
+    const el = document.getElementById("n-" + sec.key);
+    if (el) {
+      const n = q ? sec.items.filter(it => match(it, q)).length : sec.n;
+      el.textContent = q ? n + " / " + sec.n : sec.n;
+      const lab = el.closest(".sub");
+      if (lab) lab.classList.toggle("off", !state.sel.has(sec.key));
+    }
+  });
+  document.querySelectorAll(".mid").forEach(d => {
+    const em = d.querySelector("em");
+    if (!em) return;
+    const keys = d.dataset.keys.split(",");
+    em.textContent = keys.reduce((a, k) => a + ((SECTIONS.find(s => s.key === k) || { n: 0 }).n), 0);
+  });
+}
+
+function apply(rebuild) {
+  const q = state.q.toLowerCase().trim();
+  const favEl = document.getElementById("favview");
+  document.getElementById("favrow").classList.toggle("on", state.favOnly);
+  document.getElementById("favcnt").textContent = Object.keys(state.fav).length;
+  syncTocCounts(q);
+  if (state.favOnly) {
+    mainEl.hidden = true; favEl.hidden = false;
+    favEl.innerHTML = renderFav();
+    bindFavBar();
+    document.getElementById("totalvis").textContent = favItems().length.toLocaleString();
+    document.getElementById("viewname").textContent = "我的收藏";
+    return;
+  }
+  favEl.hidden = true; mainEl.hidden = false;
+  if (rebuild === false && mainEl.dataset.painted === "1") {
+    document.getElementById("totalvis").textContent = state.shownMain.toLocaleString();
+    document.getElementById("viewname").textContent = q ? "搜索「" + state.q + "」" : "全部";
+    return;
+  }
+  paintMain(q);
+  mainEl.dataset.painted = "1";
+  document.getElementById("totalvis").textContent = state.shownMain.toLocaleString();
+  document.getElementById("viewname").textContent = q ? "搜索「" + state.q + "」" : "全部";
+}
+
+let BAYES_C = 0, BAYES_N = 0;
+(function () {
+  let w = 0, t = 0;
+  SECTIONS.forEach(s2 => s2.items.forEach(it => {
+    const v = +it.r, c = +it.rc;
+    if (isFinite(v) && v > 0 && isFinite(c) && c > 0) { w += v * c; t += c; }
+  }));
+  BAYES_C = t ? w / t : 4.0;
+  BAYES_N = 30;
+})();
+function bayes(it) {
+  const v = +it.r || 0, c = +it.rc || 0;
+  if (!v) return -1;
+  return (v * c + BAYES_N * BAYES_C) / (c + BAYES_N);
+}
+function order(list) {
+  if (state.sort === "def" || typeof list.slice !== "function") return list;
+  const arr = list.slice();
+  if (state.sort === "score") arr.sort((a, b) => (+b.r || 0) - (+a.r || 0) || (+b.rc || 0) - (+a.rc || 0));
+  else if (state.sort === "count") arr.sort((a, b) => (+b.rc || 0) - (+a.rc || 0) || (+b.r || 0) - (+a.r || 0));
+  else if (state.sort === "bayes") arr.sort((a, b) => bayes(b) - bayes(a));
+  else if (state.sort === "off") arr.sort((a, b) => (+b.dp || 0) - (+a.dp || 0));
+  return arr;
+}
+
+function paintMain(q) {
+  let html = "", shown = 0;
+  {
+    let lastG = "", headDone = {};
+    for (const sec of SECTIONS) {
+      if (!state.sel.has(sec.key)) { lastG = sec.g; continue; }
+      let list = q ? sec.items.filter(it => match(it, q)) : sec.items;
+      if (state.dl) list = list.filter(it => (it.dp || 0) > 0);
+      list = order(list);
+      if (!list.length) { lastG = sec.g; continue; }
+      if (sec.g !== lastG) {
+        const gm = META.gm[sec.g] || {};
+        html += '<div class="ghead"><h1>' + esc(sec.g) + '</h1><div class="k">' + esc(sec.gkor) + "</div>" +
+          (gm.desc ? '<div class="d">' + esc(gm.desc) + (gm.url ? '<br><a href="' + gm.url + '" target="_blank" rel="noopener">' + esc(gm.link) + " ↗</a>" : "") + "</div>" : "") +
+          "</div>";
+        lastG = sec.g;
+      }
+      html += sectionHtml(sec, list);
+      shown += list.length;
+    }
+    if (!shown) html = '<div class="empty" style="padding:60px 0;text-align:center">没有匹配的作品。换个词，或在左侧勾选更多分类。</div>';
+  }
+  mainEl.innerHTML = html;
+  state.shownMain = shown;
+}
+
+function buildToc() {
+  const groups = [];
+  SECTIONS.forEach(s => {
+    let g = groups.find(x => x.name === s.g);
+    if (!g) { g = { name: s.g, kor: s.gkor, gk: s.gk, items: [] }; groups.push(g); }
+    g.items.push(s);
+  });
+  let h = "";
+  for (const g of groups) {
+    const gm = META.gm[g.name] || {};
+    h += '<details class="grp" open><summary><span class="gt">' + esc(g.name) + '</span><span class="tag">' + esc(g.kor) +
+      '</span><span class="arw"></span></summary><div class="subs">';
+    if (gm.url) h += '<div class="gnote">' + esc(gm.desc || "") + '<br><a href="' + gm.url + '" target="_blank" rel="noopener">' + esc(gm.link) + "</a></div>";
+    const mids = [];
+    g.items.forEach(s => {
+      if (!s.mid) { mids.push({ name: "", items: [s] }); return; }
+      let m = mids.find(x => x.name === s.mid);
+      if (!m) { m = { name: s.mid, items: [] }; mids.push(m); }
+      m.items.push(s);
+    });
+    mids.forEach(m => {
+      if (!m.name) {
+        m.items.forEach(s => {
+          h += '<label class="sub" data-for="' + s.key + '"><input type="checkbox" checked data-key="' + s.key +
+            '"><span>' + esc(s.name) + '</span><i id="n-' + s.key + '">' + s.n + "</i></label>";
+        });
+      } else {
+        h += '<details class="mid" open data-keys="' + m.items.map(s => s.key).join(",") + '"><summary>' +
+          "<span>" + esc(m.name) + "</span><em>" + m.items.reduce((a, b) => a + b.n, 0) + '</em><span class="arw"></span></summary><div class="mids">';
+        m.items.forEach(s => {
+          h += '<label class="sub" data-for="' + s.key + '"><input type="checkbox" checked data-key="' + s.key +
+            '"><span>' + esc(s.name) + '</span><i id="n-' + s.key + '">' + s.n + "</i></label>";
+        });
+        h += "</div></details>";
+      }
+    });
+    h += "</div></details>";
+  }
+  document.getElementById("toc").innerHTML = h;
+}
+
+/* ---------- 交互 ---------- */
+function hh() { return (document.querySelector('header') ? document.querySelector('header').offsetHeight : 60); }
+document.getElementById("toc").addEventListener("change", e => {
+  const cb = e.target.closest("input[data-key]");
+  if (!cb) return;
+  if (cb.checked) state.sel.add(cb.dataset.key); else state.sel.delete(cb.dataset.key);
+  apply(); saveLater();
+});
+document.getElementById("toc").addEventListener("click", e => {
+  const lab = e.target.closest(".sub");
+  if (!lab) return;
+  if (e.target.tagName === "INPUT") return;
+  e.preventDefault();
+  const k = lab.dataset.for;
+  let dirty = false;
+  const box = lab.querySelector("input");
+  if (!state.sel.has(k)) { state.sel.add(k); if (box) box.checked = true; dirty = true; }
+  if (state.favOnly) { state.favOnly = false; state.pick.clear(); dirty = true; }
+  document.body.classList.remove("toc-open");
+  if (dirty) { apply(); saveLater(); }
+  // 等抽屉收起、布局稳定后再定位；两帧加一次延时校正
+  const go = () => {
+    const el = document.getElementById("sec-" + k);
+    if (!el) return;
+    const top = window.scrollY + el.getBoundingClientRect().top - hh() - 8;
+    window.scrollTo({ top: Math.max(0, top), behavior: "auto" });
+  };
+  requestAnimationFrame(() => { requestAnimationFrame(go); });
+  setTimeout(go, 260);
+});
+document.getElementById("all").onclick = () => {
+  if (state.favOnly) { state.favOnly = false; state.pick.clear(); }
+  state.sel = new Set(SECTIONS.map(s => s.key));
+  document.querySelectorAll("#toc input[data-key]").forEach(cb => cb.checked = true);
+  apply(); saveLater();
+};
+document.getElementById("none").onclick = () => {
+  if (state.favOnly) { state.favOnly = false; state.pick.clear(); }
+  state.sel = new Set();
+  document.querySelectorAll("#toc input[data-key]").forEach(cb => cb.checked = false);
+  apply(); saveLater();
+};
+document.getElementById("favrow").onclick = () => {
+  state.favOnly = !state.favOnly; state.pick.clear(); apply(false); saveLater();
+  scrollTo({ top: 0, behavior: "smooth" });
+};
+
+function bumpPick(btn) {
+  if (btn) { btn.disabled = !state.pick.size; btn.textContent = "导出图片（" + state.pick.size + " 册）"; }
+  const all = document.getElementById("pickAll");
+  if (all && all.dataset.hit === "1") all.dataset.hit = "0";
+}
+document.addEventListener("click", e => {
+  if (e.target.closest("#toc,#lb,#scalebar,#gmenu,.favbar,.howto")) return;
+
+  const more = e.target.closest(".more");
+  if (more) { state.cap[more.dataset.k] = (state.cap[more.dataset.k] || PAGE) + STEP; apply(); saveLater(); return; }
+
+  const f = e.target.closest(".fav");
+  if (f) { e.preventDefault(); toggleFav(f.dataset.k); return; }
+
+  const sb = e.target.closest(".selbox");
+  if (sb) {
+    e.preventDefault();
+    const k = sb.closest(".card").dataset.k;
+    if (state.pick.has(k)) { state.pick.delete(k); sb.classList.remove("on"); sb.textContent = ""; }
+    else { state.pick.add(k); sb.classList.add("on"); sb.textContent = "✓"; }
+    bumpPick(document.getElementById("pickExport"));
+    return;
+  }
+
+  const th = e.target.closest(".th");
+  if (th) { openLb(th.dataset.k); return; }
+
+  const tt = e.target.closest(".tt");
+  if (tt) { const h = byKey[tt.dataset.k]; if (h) copyText(h.it.t, "书名已复制：" + h.it.t); return; }
+});
+
+function toggleFav(k) {
+  if (state.fav[k]) delete state.fav[k];
+  else {
+    const it = byKey[k] && byKey[k].it;
+    state.fav[k] = it ? { k: k, t: it.t, z: it.z, a: it.a } : { k: k };
+  }
+  if (state.favOnly) apply();
+  else {
+    document.querySelectorAll('.fav[data-k="' + CSS.escape(k) + '"]').forEach(x => {
+      const on = !!state.fav[k];
+      x.classList.toggle("on", on); x.textContent = on ? "♥" : "♡";
+    });
+    document.getElementById("favcnt").textContent = Object.keys(state.fav).length;
+  }
+  saveNow();
+}
+
+/* 灯箱 */
+const lb = document.getElementById("lb");
+function openLb(k) {
+  const h = byKey[k];
+  if (!h) return;
+  const it = h.it, img = document.getElementById("lbimg");
+  if (it.b) { img.src = "https://img.ridicdn.net/cover/" + it.b + "/xxlarge"; img.style.display = ""; }
+  else { img.removeAttribute("src"); img.style.display = "none"; }
+  document.getElementById("lbt").textContent = it.t;
+  document.getElementById("lbz").textContent = it.z || "";
+  document.getElementById("lba").textContent = it.a || "";
+  const metaBits = [];
+  if (h.sec && h.sec.kor) metaBits.push(h.sec.kor);
+  if (it.r) metaBits.push("★ " + it.r);
+  document.getElementById("lbm").textContent = metaBits.join(" · ");
+  const pb = [];
+  if (it.p != null) {
+    let line = "<b>现价 " + won(it.p) + "</b>";
+    if (it.rp && it.rp > it.p) line += "　原价 " + won(it.rp) + "　<span class=\"\">(-" + (Math.round(it.dp * 10) / 10) + "%)</span>";
+    pb.push(line);
+  } else pb.push("现价：该版本官网未给出售价（可能只有租赁）");
+  if (it.pl) pb.push('<span class="lp">档案最低 ' + won(it.pl) + "</span>（" + (it.ple || "") + " 活动价）");
+  pb.push('<span style="font-size:11.5px;color:var(--dim)">价格抓取于 ' + (META.stamp || "") + "，以官网实时为准</span>");
+  document.getElementById("lbp").innerHTML = pb.join("<br>");
+  document.getElementById("lbgo").href = urlOf(it);
+  document.getElementById("lbcopy").onclick = () => copyText(it.t, "书名已复制");
+  const fb = document.getElementById("lbfav");
+  fb.textContent = state.fav[k] ? "取消收藏" : "收藏";
+  fb.onclick = () => { toggleFav(k); fb.textContent = state.fav[k] ? "取消收藏" : "收藏"; };
+  lb.classList.add("on");
+  document.body.style.overflow = "hidden";
+}
+function closeLb() { lb.classList.remove("on"); document.body.style.overflow = ""; }
+document.getElementById("lbClose").onclick = closeLb;
+lb.addEventListener("click", e => { if (e.target === lb) closeLb(); });
+addEventListener("keydown", e => { if (e.key === "Escape") closeLb(); });
+
+function toast(msg) {
+  const t = document.getElementById("toast");
+  t.textContent = msg; t.classList.add("on");
+  clearTimeout(t._t); t._t = setTimeout(() => t.classList.remove("on"), 1800);
+}
+function copyText(s, msg) {
+  const ok = () => toast(msg || "已复制");
+  const bad = () => toast("复制失败，请长按书名手动选择");
+  const fallback = () => {
+    const ta = document.createElement("textarea");
+    ta.value = s;
+    ta.style.cssText = "position:fixed;left:-9999px;top:0;opacity:0";
+    document.body.appendChild(ta);
+    ta.focus(); ta.select();
+    let done = false;
+    try { done = document.execCommand("copy"); } catch (e) { done = false; }
+    ta.remove();
+    done ? ok() : bad();
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    let settled = false;
+    const guard = setTimeout(() => { if (!settled) { settled = true; fallback(); } }, 700);
+    navigator.clipboard.writeText(s).then(() => {
+      if (settled) return;
+      settled = true; clearTimeout(guard); ok();
+    }).catch(() => {
+      if (settled) return;
+      settled = true; clearTimeout(guard); fallback();
+    });
+  } else fallback();
+}
+
+/* 缩放档位 */
+function applyScale() {
+  const [w, name, fs] = SCALES[state.scale];
+  document.documentElement.style.setProperty("--cw", w + "px");
+  document.documentElement.style.setProperty("--tf", fs + "px");
+  document.querySelectorAll("#scales button").forEach((b, i) => b.classList.toggle("on", i === state.scale));
+}
+function buildScaleBar() {
+  const bar = document.getElementById("scalebar");
+  bar.innerHTML =
+    '<span class="tg"><span class="lab sz">封面大小</span><div class="seg" id="scales">' +
+    SCALES.map((s2, i) => '<button data-i="' + i + '"' + (i === state.scale ? ' class="on"' : "") + ">" + s2[1] + "</button>").join("") +
+    '</div></span><span class="tg"><span class="lab">中文译名</span><div class="seg" id="zhseg">' +
+    '<button data-h="0"' + (state.hideZh ? "" : ' class="on"') + ">显示</button>" +
+    '<button data-h="1"' + (state.hideZh ? ' class="on"' : "") + ">隐藏</button></div></span>" +
+    '<span class="tg"><span class="lab st">排序</span><div class="seg" id="sortseg">' +
+    [['def', "默认"], ['score', "评分"], ['count', "人数"], ['bayes', "综合"], ['off', "折扣"]].map(o2 =>
+      '<button data-s="' + o2[0] + '"' + (state.sort === o2[0] ? ' class="on"' : "") + ">" + o2[1] + "</button>").join("") +
+    '</div></span><span class="tg"><span class="lab dl">只看打折</span><div class="seg" id="dlseg">' +
+    '<button data-d="0"' + (state.dl ? '' : ' class="on"') + '>全部</button>' +
+    '<button data-d="1"' + (state.dl ? ' class="on"' : '') + '>打折中</button></div></span>' +
+    '<span class="tg"><span class="lab">官网按钮</span><div class="seg" id="goseg">' +
+    '<button data-g="0"' + (state.hideGo ? "" : ' class="on"') + ">显示</button>" +
+    '<button data-g="1"' + (state.hideGo ? ' class="on"' : "") + ">隐藏</button></div></span>";
+  document.getElementById("scales").addEventListener("click", e => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    state.scale = +b.dataset.i; applyScale(); saveLater();
+  });
+  document.getElementById("goseg").addEventListener("click", e => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    state.hideGo = b.dataset.g === "1";
+    document.body.classList.toggle("nogo", state.hideGo);
+    document.querySelectorAll("#goseg button").forEach(x => x.classList.toggle("on", (x.dataset.g === "1") === state.hideGo));
+    saveLater();
+  });
+  document.getElementById("dlseg").addEventListener("click", e => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    state.dl = b.dataset.d === "1";
+    document.querySelectorAll("#dlseg button").forEach(x => x.classList.toggle("on", (x.dataset.d === "1") === state.dl));
+    state.cap = {}; SECTIONS.forEach(s2 => state.cap[s2.key] = PAGE);
+    paintMain(state.q); mainEl.dataset.painted = "1";
+    saveLater();
+  });
+  document.getElementById("sortseg").addEventListener("click", e => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    state.sort = b.dataset.s;
+    document.querySelectorAll("#sortseg button").forEach(x => x.classList.toggle("on", x.dataset.s === state.sort));
+    state.cap = {}; SECTIONS.forEach(s2 => state.cap[s2.key] = PAGE);
+    paintMain(state.q); mainEl.dataset.painted = "1";
+    saveLater();
+  });
+  document.getElementById("zhseg").addEventListener("click", e => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    state.hideZh = b.dataset.h === "1";
+    document.body.classList.toggle("nozh", state.hideZh);
+    document.querySelectorAll("#zhseg button").forEach(x => x.classList.toggle("on", (x.dataset.h === "1") === state.hideZh));
+    saveLater();
+  });
+}
+
+/* 收藏导出图片 */
+const PROXIES = [
+  u => "https://wsrv.nl/?output=jpg&w=300&url=" + encodeURIComponent(u),
+  u => "https://images.weserv.nl/?output=jpg&w=300&url=" + encodeURIComponent(u),
+  u => "https://wsrv.nl/?output=webp&w=300&url=" + encodeURIComponent(u)
+];
+let proxyIdx = 0;                       // 记住哪个还活着，下次先用它
+async function loadCover(u, ms) {
+  const order = PROXIES.map((f, i) => [i, f]).slice(proxyIdx).concat(PROXIES.map((f, i) => [i, f]).slice(0, proxyIdx));
+  for (const [i, mk] of order) {
+    const im = await loadImg(mk(u), ms || 12000);
+    if (im) { proxyIdx = i; return im; }
+  }
+  return null;
+}
+function loadImg(url, ms) {
+  return new Promise(res => {
+    const im = new Image();
+    let done = false;
+    const fin = v => { if (!done) { done = true; res(v); } };
+    const t = setTimeout(() => fin(null), ms || 12000);
+    im.crossOrigin = "anonymous";
+    im.onload = () => { clearTimeout(t); fin(im); };
+    im.onerror = () => { clearTimeout(t); fin(null); };
+    im.src = url;
+  });
+}
+function wrap(ctx, text, maxW, maxLines) {
+  const out = []; let line = "";
+  for (const ch of text) {
+    const t = line + ch;
+    if (ctx.measureText(t).width > maxW && line) { out.push(line); line = ch; if (out.length === maxLines) break; }
+    else line = t;
+  }
+  if (out.length < maxLines && line) out.push(line);
+  return out;
+}
+async function exportShare() {
+  const keys = [...state.pick];
+  if (!keys.length) return toast("先选中要分享的书");
+  if (keys.length > 60) return toast("一次最多导出 60 册，可分几次来");
+  toast("正在生成图片…");
+  const items = keys.map(k => byKey[k]).filter(Boolean);
+  const COLS = items.length <= 6 ? 2 : (items.length <= 12 ? 3 : 4);
+  const TW = 232, TH = 329, GAP = 16, PAD = 28, TITLE_H = 52;
+  const rows = Math.ceil(items.length / COLS);
+  const W = PAD * 2 + COLS * TW + (COLS - 1) * GAP;
+  const HEAD = 96, FOOT = 44;
+  const H = HEAD + rows * (TH + TITLE_H + GAP) + FOOT;
+
+  const cvs = document.createElement("canvas");
+  cvs.width = W * 2; cvs.height = H * 2;
+  const ctx = cvs.getContext("2d");
+  ctx.scale(2, 2);
+  ctx.fillStyle = "#f7f4ee"; ctx.fillRect(0, 0, W, H);
+
+  const shareTitle = (state.expName || "").trim() || SHARE_TITLE_DEF;
+  ctx.fillStyle = "#1e2733";
+  ctx.font = "700 24px 'Microsoft YaHei','PingFang SC',sans-serif";
+  ctx.fillText(wrap(ctx, shareTitle, W - PAD * 2, 1)[0] || SHARE_TITLE_DEF, PAD, 46);
+  ctx.fillStyle = "#6a7686";
+  ctx.font = "400 14px 'Microsoft YaHei','PingFang SC',sans-serif";
+  ctx.fillText(items.length + " 册 · 2026 리디 메가 마크다운 · 中文译名仅供参考", PAD, 72);
+
+  // 并行取图（走支持 CORS 的图片代理），单张 12s 超时
+  const imgs = await Promise.all(items.map(x => x.it.b
+    ? loadCover("img.ridicdn.net/cover/" + x.it.b + "/xlarge", 12000)
+    : Promise.resolve(null)));
+
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i].it;
+    const cx = PAD + (i % COLS) * (TW + GAP);
+    const cy = HEAD + Math.floor(i / COLS) * (TH + TITLE_H + GAP);
+    ctx.fillStyle = "#e8e2d8";
+    ctx.fillRect(cx, cy, TW, TH);
+    const im = imgs[i];
+    if (im) ctx.drawImage(im, cx, cy, TW, TH);
+    else {
+      ctx.fillStyle = "#8b96a4"; ctx.font = "400 13px sans-serif";
+      ctx.fillText(it.b ? "封面加载失败" : "无封面", cx + 16, cy + 28);
+    }
+    ctx.fillStyle = "#1e2733";
+    ctx.font = "600 14px 'Microsoft YaHei','PingFang SC',sans-serif";
+    const lines = wrap(ctx, it.t, TW, 2);
+    lines.forEach((l, j) => ctx.fillText(l, cx, cy + TH + 22 + j * 19));
+    ctx.fillStyle = "#6a7686"; ctx.font = "400 12px sans-serif";
+    ctx.fillText(wrap(ctx, it.a || "", TW, 1)[0] || "", cx, cy + TH + 22 + lines.length * 19 + 2);
+  }
+  ctx.fillStyle = "#8b96a4"; ctx.font = "400 12px sans-serif";
+  ctx.fillText("非官方粉丝整理 · 不涉及盈利 · 作品与封面版权归原权利人", PAD, H - 16);
+
+  const blob = await new Promise(r => cvs.toBlob(r, "image/png"));
+  if (!blob) return toast("生成失败，请重试");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  const d = new Date(), p = n => String(n).padStart(2, "0");
+  const safe = ((state.expName || "").trim() || "ridi-fav").replace(/[\\/:*?"<>|\s]+/g, "-").slice(0, 40);
+  a.download = safe + "-" + d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + ".png";
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  toast("已导出 " + items.length + " 册");
+}
+
+window.__exportShare = exportShare;
+
+/* 搜索 / 目录开关 / 跳跃 */
+let qt = 0;
+document.getElementById("q").addEventListener("input", e => {
+  if (state.favOnly) { state.favOnly = false; state.pick.clear(); }
+  clearTimeout(qt);
+  qt = setTimeout(() => { state.q = e.target.value.trim(); apply(); saveLater(); }, 160);
+});
+function setToc(closed) {
+  state.tocClosed = closed;
+  document.body.classList.toggle("toc-closed", closed);
+  saveLater();
+}
+document.getElementById("tocToggle").onclick = () => {
+  if (innerWidth <= 1000) document.body.classList.toggle("toc-open");
+  else setToc(!state.tocClosed);
+};
+document.getElementById("ov").onclick = () => document.body.classList.remove("toc-open");
+
+const jump = document.getElementById("jump");
+addEventListener("scroll", () => { jump.classList.toggle("show", window.scrollY > 500); }, { passive: true });
+document.getElementById("top").onclick = () => scrollTo({ top: 0, behavior: "smooth" });
+document.getElementById("bot").onclick = () => scrollTo({ top: document.body.scrollHeight, behavior: "smooth" });
+
+function fitHeader() {
+  document.documentElement.style.setProperty("--hh", document.querySelector("header").offsetHeight + "px");
+}
+addEventListener("resize", fitHeader);
+
+/* 书单名自定义 */
+const DEFAULT_TITLE = "RIDI 2026 年度大降价 · 全分类作品图录";
+const SHARE_TITLE_DEF = "我的 RIDI 年度大降价书单";
+function applyTitle() {
+  const el = document.getElementById("sitetitle");
+  if (el) el.textContent = DEFAULT_TITLE;
+  document.title = DEFAULT_TITLE;
+}
+
+/* 数据备份 */
+const bkexp = document.getElementById("bkexp");
+if (bkexp) bkexp.onclick = () => {
+  const blob = new Blob([JSON.stringify(store, null, 1)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  const d = new Date(), p = n => String(n).padStart(2, "0");
+  a.download = "ridi-backup-" + d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + ".json";
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+  toast("已导出备份，换浏览器时可用「导入数据」还原");
+};
+const bkimp = document.getElementById("bkimp");
+if (bkimp) bkimp.onclick = () => {
+  const inp = document.createElement("input");
+  inp.type = "file"; inp.accept = ".json,application/json";
+  inp.onchange = () => {
+    const f = inp.files && inp.files[0];
+    if (!f) return;
+    const fr = new FileReader();
+    fr.onload = () => {
+      try {
+        const d = JSON.parse(String(fr.result));
+        if (!d || typeof d !== "object" || !d.fav) throw new Error("bad");
+        localStorage.setItem(LS, JSON.stringify(d));
+        toast("已导入，正在刷新");
+        setTimeout(() => location.reload(), 600);
+      } catch (e) { toast("文件格式不对，需要本站导出的备份文件"); }
+    };
+    fr.readAsText(f);
+  };
+  inp.click();
+};
+
+/* 收藏归类菜单 */
+const gmenu = document.createElement("div");
+gmenu.id = "gmenu";
+document.body.appendChild(gmenu);
+function closeGMenu() { gmenu.classList.remove("on"); gmenu.onclick = null; }
+function openGMenu(anchor, k) {
+  const gs = groupsOf();
+  let h = '<button data-g="">未分类</button>';
+  gs.forEach(g => { h += '<button data-g="' + esc(g.id) + '">' + esc(g.name) + "</button>"; });
+  h += '<div class="sep"></div><button data-new="1">＋ 新建分类并移入…</button>';
+  gmenu.innerHTML = h;
+  gmenu.classList.add("on");
+  const r = anchor.getBoundingClientRect();
+  const gw = gmenu.offsetWidth, gh = gmenu.offsetHeight;
+  let top = r.bottom + 6, left = r.left;
+  if (top + gh > innerHeight - 8) top = Math.max(8, r.top - gh - 6);
+  if (left + gw > innerWidth - 8) left = Math.max(8, innerWidth - gw - 8);
+  gmenu.style.top = top + "px"; gmenu.style.left = left + "px";
+  gmenu.onclick = ev => {
+    const b = ev.target.closest("button");
+    if (!b) return;
+    state.fav[k] = state.fav[k] || { k: k };
+    if (b.dataset.new) {
+      const name = prompt("新建收藏分类的名称：", "");
+      if (!name || !name.trim()) { closeGMenu(); return; }
+      const id = "g" + Date.now().toString(36);
+      groupsOf().push({ id: id, name: name.trim() });
+      state.fav[k].g = id;
+    } else if (b.dataset.g) {
+      state.fav[k].g = b.dataset.g;
+    } else {
+      delete state.fav[k].g;
+    }
+    closeGMenu(); saveNow(); apply();
+    toast("已归类：" + (state.fav[k].g ? (groupsOf().find(g => g.id === state.fav[k].g) || {}).name : "未分类"));
+  };
+}
+document.addEventListener("click", e => {
+  const mv = e.target.closest(".mv");
+  if (mv) { e.preventDefault(); openGMenu(mv, mv.dataset.k); return; }
+  if (!e.target.closest("#gmenu")) closeGMenu();
+});
+
+buildToc();
+buildScaleBar();
+applyScale();
+applyTitle();
+if (state.hideZh) document.body.classList.add("nozh");
+if (state.hideGo) document.body.classList.add("nogo");
+if (state.tocClosed) document.body.classList.add("toc-closed");
+document.getElementById("q").value = state.q;
+apply();
+fitHeader();
+
+if (store.pos && (store.pos.k || store.pos.y > 0)) {
+  const wantK = store.pos.k || "", targetY = store.pos.y || 0;
+  const hh = () => (document.querySelector("header") || { offsetHeight: 60 }).offsetHeight + 8;
+  let bump = 0;
+  const settle = () => {
+    if (wantK) {
+      const el = document.querySelector('#main .card[data-k="' + CSS.escape(wantK) + '"]');
+      if (el) {
+        const delta = el.getBoundingClientRect().top - hh();
+        if (Math.abs(delta) > 20 && bump < 8) { bump++; window.scrollBy(0, delta); setTimeout(settle, 130); return; }
+        if (scrollY > 600) toast("已回到上次浏览的位置");
+        return;
+      }
+      if (bump < 8) {
+        bump++;
+        for (const kk in state.cap) state.cap[kk] += 400;
+        apply();
+        setTimeout(settle, 160);
+        return;
+      }
+    }
+    if (targetY > 0) {
+      const delta = targetY - scrollY;
+      if (Math.abs(delta) > 20 && bump < 8) { bump++; window.scrollBy(0, delta); setTimeout(settle, 130); return; }
+      if (targetY > 600) toast("已回到上次浏览的位置");
+    }
+  };
+  setTimeout(settle, 120);
+}
+</script>
+</body>
+</html>
+"""
+
+out = TPL.replace("__DATA__", DATA).replace("__META__", META).replace("__BUILD_STAMP__", STAMP)
+os.makedirs(os.path.dirname(OUT), exist_ok=True)
+open(OUT, "w", encoding="utf-8").write(out)
+print("saved", OUT, round(os.path.getsize(OUT) / 1048576, 2), "MB")
+
