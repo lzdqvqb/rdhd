@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 """单文件 HTML 生成器 v4
 新增：活动名/日期/文字链接、暖白主题+更大字号、封面点击放大预览、可折叠目录、
       封面尺寸四档、收藏选择导出图片、封面补全数据合并。
@@ -207,8 +207,8 @@ if os.path.exists(EVF):
         items.sort(key=lambda i: -(i.get("rtd") or 0))
         if EV_HIDE:
             continue
-        sec = {"key": "%s_%d" % (EV_KEY, k), "g": "限时 0 元租赁",
-                     "gk": "line", "gkor": "웹소설 0원 대여", "mid": EV_MID,
+        sec = {"key": "%s_%d" % (EV_KEY, k), "g": "限时折扣活动",
+                     "gk": "ev", "gkor": "할인 이벤트", "mid": EV_MID,
                "name": label, "kor": label, "code": "", "eid": 101161,
                "n": len(items), "items": items}
         if EV_CLOSED:
@@ -263,6 +263,10 @@ ORDER = ["line_fan", "line_bl", "line_rom", "line_rof",
          "bk_kr", "bk_ot", "light",
          "comic", "webtoon", "blcomic", "blwebtoon"]
 _rank = {k: i for i, k in enumerate(ORDER)}
+# 限时折扣活动紧跟在「限时 0 元租赁」之后
+_ev_seq = [("ev161_%d" % k) for k in (90, 80, 70, 60, 50, 1)]
+for _i, _k in enumerate(_ev_seq):
+    _rank.setdefault(_k, 3.5 + _i * 0.001)
 secs.sort(key=lambda x: _rank.get(x["key"], 99))
 
 # 评分与评分人数（官方 schema.org aggregateRating 口径：5 分制 + 人数）
@@ -668,6 +672,21 @@ section.sc{margin-bottom:clamp(22px,2.8vw,34px);scroll-margin-top:calc(var(--hh,
 .chip.alt{border-style:dashed;border-color:#d9a441;color:var(--gold);background:rgba(251,241,221,.95)}
 .chip.line{background:var(--line-c);border-color:transparent;color:#fff;font-weight:600}
 .chip.off{background:#c0392b;border-color:transparent;color:#fff;font-weight:700}
+.chip.ev{background:#6a4bb8;border-color:transparent;color:#fff;font-weight:600}
+.lgw{position:relative;margin-left:auto}
+.lgb{border:1px solid var(--line2);background:var(--card);color:var(--txt2);border-radius:999px;
+  padding:4px 11px;font-size:12px;cursor:pointer;font-family:inherit}
+.lgb:hover{color:var(--txt);border-color:var(--line)}
+.lgp{position:absolute;right:0;top:calc(100% + 7px);z-index:7;width:min(350px,88vw);
+  background:var(--card);border:1px solid var(--line2);border-radius:13px;
+  box-shadow:0 12px 34px rgba(0,0,0,.26);padding:12px 13px;
+  display:grid;grid-template-columns:auto 1fr;gap:7px 9px;align-items:center;font-size:12px;color:var(--txt2)}
+.lgp[hidden]{display:none}
+.lgp b{grid-column:1/-1;font-size:11px;color:var(--dim);font-weight:700;letter-spacing:.02em}
+.lgp .chip{position:static;font-size:10px}
+.lgp u{text-decoration:none;line-height:1.5}
+.lgp .note{grid-column:1/-1;color:var(--dim);font-size:11px;line-height:1.6;
+  border-top:1px solid var(--line);padding-top:8px;margin-top:3px}
 .chip.low{background:#1f7a4d;border-color:transparent;color:#fff;font-weight:700}
 .pr{display:flex;flex-wrap:wrap;gap:3px 7px;margin-top:3px;font-size:11.5px;color:var(--txt2);line-height:1.5}
 .pr .pb{white-space:nowrap}
@@ -1009,6 +1028,7 @@ function match(it, q) {
 function chips(it, sec) {
   const out = [];
   if (sec.gk === "line") out.push(["0元租赁", "line", "来自限时 0 元租赁活动" + (it.big ? "；本书也收录于主线活动" : "")]);
+  else if (sec.gk === "ev") out.push(["活动书", "ev", "来自限时折扣活动" + (it.ln ? "；本书也在限时 0 元租赁里" : "")]);
   else if (it.ln) out.push(["0元租赁", "line", "本书也出现在限时 0 元租赁活动页"]);
   if (it.dp > 0) out.push(["-" + (Math.round(it.dp * 10) / 10) + "%", "off",
     "官网现价 " + won(it.p) + (it.rp ? "（原价 " + won(it.rp) + "）" : "") + " · 抓取时折扣，以官网为准"]);
@@ -1037,7 +1057,8 @@ function priceHtml(it) {
       (it.rd ? " · " + it.rd + "天" : "") + "</span>");
   }
   if (state.showLow && !it.pl && !it.hs && it.hp && it.p && it.hp <= it.p) {
-    bits.push('<span class="pb low" title="novel-calendar 记录的历届活动价">历届最低 ' + won(it.hp) + "</span>");
+    bits.push('<span class="pb low" title="novel-calendar 记录的历届活动价">历届最低 ' + won(it.hp) +
+      (it.hd ? " · " + it.hd + "%" : "") + "</span>");
   }
   if (state.showLow && it.pl) {
     const cur = it.plk === "대여" ? (it.rt == null ? null : it.rt) : (it.p == null ? null : it.p);
@@ -1046,7 +1067,8 @@ function priceHtml(it) {
     const hit = (paid && cur < it.pl);
     const tip = "档案最低" + kind + "价 " + won(it.pl) + "（" + (it.ple || "") + " 活动期）";
     bits.push('<span class="pb low' + (hit ? " hit" : "") + '" title="' + tip + '">' +
-      (hit ? kind + "新低 " + won(cur) : kind + "史低 " + won(it.pl)) + "</span>");
+      (hit ? kind + "新低 " + won(cur) : kind + "史低 " + won(it.pl)) +
+      (it.pld ? " · " + it.pld + "%" : "") + "</span>");
   }
   if (!bits.length && (it.n || 0) > 1 && it.stot != null) {
     bits.push('<span class="pb">全卷 ' + won(it.stot) + "</span>");
@@ -1635,7 +1657,19 @@ function buildScaleBar() {
           '<div class="tf"><span>中文译名</span>' + seg("zhseg", [["0", "显示"], ["1", "隐藏"]], state.hideZh ? "1" : "0", "h") + "</div>" +
           '<div class="tf"><span>史低价</span>' + seg("lowseg", [["0", "隐藏"], ["1", "显示"]], state.showLow ? "1" : "0", "l") + "</div>" +
           '<div class="tf"><span>官网按钮</span>' + seg("goseg", [["0", "显示"], ["1", "隐藏"]], state.hideGo ? "1" : "0", "g") + "</div>" +
-        "</div></details></div>";
+        "</div></details>" +
+      '<div class="lgw"><button class="lgb" id="lgb" aria-expanded="false">标签说明</button>' +
+        '<div class="lgp" id="lgp" hidden>' +
+          '<b>封面上的标签</b>' +
+          '<i class="chip line">0元租赁</i><u>来自「限时 0 元租赁」活动</u>' +
+          '<i class="chip ev">活动书</i><u>来自「限时折扣活动」</u>' +
+          '<i class="chip off">-30%</i><u>当前的折扣比例</u>' +
+          '<b>价格行</b>' +
+          '<i class="pb low hit">新低 ₩x</i><u>现价低于档案里的最低价</u>' +
+          '<i class="pb low">史低 ₩x</i><u>现价正好等于档案最低价</u>' +
+          '<i class="pb low">历届最低 ₩x</i><u>novel-calendar 记录的活动价（灰色，仅作参考）</u>' +
+          '<u class="note">「档案」指的是我们抓到的 2025.12–2026.12 六场活动，不等于官方全量历史最低。</u>' +
+        "</div></div></div>";
 
   function repaint() {
     state.cap = {}; SECTIONS.forEach(s2 => state.cap[s2.key] = PAGE);
@@ -1908,6 +1942,21 @@ document.addEventListener("click", e => {
 
 buildToc();
 buildScaleBar();
+document.addEventListener("click", function (e) {
+  const bb = e.target.closest ? e.target.closest("#lgb") : null;
+  const pn = document.getElementById("lgp");
+  if (bb && pn) {
+    pn.hidden = !pn.hidden;
+    bb.setAttribute("aria-expanded", pn.hidden ? "false" : "true");
+    e.stopPropagation();
+    return;
+  }
+  if (pn && !pn.hidden && !(e.target.closest && e.target.closest(".lgw"))) {
+    pn.hidden = true;
+    const b2 = document.getElementById("lgb");
+    if (b2) b2.setAttribute("aria-expanded", "false");
+  }
+});
 applyScale();
 applyTitle();
 if (state.hideZh) document.body.classList.add("nozh");
@@ -1955,4 +2004,5 @@ out = TPL.replace("__DATA__", DATA).replace("__META__", META).replace("__BUILD_S
 os.makedirs(os.path.dirname(OUT), exist_ok=True)
 open(OUT, "w", encoding="utf-8").write(out)
 print("saved", OUT, round(os.path.getsize(OUT) / 1048576, 2), "MB")
+
 
