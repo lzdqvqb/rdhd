@@ -621,6 +621,11 @@ section.sc{margin-bottom:clamp(22px,2.8vw,34px);scroll-margin-top:calc(var(--hh,
   border-radius:var(--r);overflow:hidden;aspect-ratio:225/319;box-shadow:var(--sh);cursor:zoom-in}
 .th img{width:100%;height:100%;object-fit:cover;transition:transform .25s}
 .card:hover .th img{transform:scale(1.03)}
+#toc .gtog{flex:none;margin-left:auto;margin-right:6px;font-size:10.5px;line-height:1;padding:3px 7px;
+  border:1px solid var(--line2);border-radius:999px;background:var(--card);color:var(--txt2);cursor:pointer}
+#toc .gtog:hover{border-color:var(--acc);color:var(--acc)}
+#toc .gtog.on{background:var(--acc);border-color:transparent;color:#fff}
+.card{content-visibility:auto;contain-intrinsic-size:auto 300px}
 .th .ph{width:100%;height:100%;display:flex;align-items:center;justify-content:center;color:var(--dim2);
   font-size:11.5px;background:repeating-linear-gradient(45deg,#efe9df,#efe9df 8px,#e6dfd3 8px,#e6dfd3 16px)}
 .ctl{display:flex;flex-wrap:wrap;gap:2px;margin-top:7px}
@@ -869,7 +874,7 @@ body.nogo .acts .go{display:none}
 <script>
 const SECTIONS = __DATA__;
 const META = __META__;
-const PAGE = innerWidth <= 700 ? 60 : (innerWidth <= 1100 ? 96 : 130), STEP = 180;
+const PAGE = innerWidth <= 700 ? 36 : (innerWidth <= 1100 ? 84 : 120), STEP = 180;
 const SCALES = [[96, "紧凑", 10.8], [124, "标准", 12.4], [156, "大", 13.8], [196, "特大", 15.4]];
 
 const LS = "ridi.v3";
@@ -1166,7 +1171,19 @@ function syncTocCounts(q) {
   });
 }
 
+let _applyPend = false, _applyRebuild = false;
 function apply(rebuild) {
+  _applyRebuild = _applyRebuild || !!rebuild;
+  if (_applyPend) return;
+  _applyPend = true;
+  requestAnimationFrame(() => {
+    _applyPend = false;
+    const rb = _applyRebuild; _applyRebuild = false;
+    applyNow(rb);
+  });
+}
+
+function applyNow(rebuild) {
   const q = state.q.toLowerCase().trim();
   const favEl = document.getElementById("favview");
   document.getElementById("favrow").classList.toggle("on", state.favOnly);
@@ -1255,6 +1272,24 @@ function paintMain(q) {
   }
   mainEl.innerHTML = html;
   state.shownMain = shown;
+  refreshGtog();
+}
+
+function refreshGtog() {
+  document.querySelectorAll("#toc .gtog").forEach(b => {
+    const keys = (b.dataset.keys || "").split(",").filter(Boolean);
+    const all = keys.length && keys.every(k => state.sel.has(k));
+    b.textContent = all ? "全不选" : "全选";
+    b.classList.toggle("on", !!all);
+  });
+}
+
+function setKeys(keys, on) {
+  keys.forEach(k => {
+    if (on) state.sel.add(k); else state.sel.delete(k);
+    const box = document.querySelector('#toc input[data-key="' + k + '"]');
+    if (box) box.checked = on;
+  });
 }
 
 function syncSel() {
@@ -1283,7 +1318,8 @@ function buildToc() {
   for (const g of groups) {
     const gm = META.gm[g.name] || {};
     h += '<details class="grp" open><summary><span class="gt">' + esc(g.name) + '</span><span class="tag">' + esc(g.kor) +
-      '</span><span class="arw"></span></summary><div class="subs">';
+      '</span><button class="gtog" data-keys="' + g.items.map(x => x.key).join(",") + '" title="全选 / 全不选这一组">全选</button>' +
+      '<span class="arw"></span></summary><div class="subs">';
     if (gm.url) h += '<div class="gnote">' + esc(gm.desc || "") + '<br><a href="' + gm.url + '" target="_blank" rel="noopener">' + esc(gm.link) + "</a></div>";
     const mids = [];
     g.items.forEach(s => {
@@ -1300,7 +1336,9 @@ function buildToc() {
         });
       } else {
         h += '<details class="mid" open data-keys="' + m.items.map(s => s.key).join(",") + '"><summary>' +
-          "<span>" + esc(m.name) + "</span><em>" + m.items.reduce((a, b) => a + b.n, 0) + '</em><span class="arw"></span></summary><div class="mids">';
+          "<span>" + esc(m.name) + "</span><em>" + m.items.reduce((a, b) => a + b.n, 0) + "</em>" +
+          '<button class="gtog" data-keys="' + m.items.map(s => s.key).join(",") + '" title="全选 / 全不选">全选</button>' +
+          '<span class="arw"></span></summary><div class="mids">';
         m.items.forEach(s => {
           h += '<label class="sub" data-for="' + s.key + '"><input type="checkbox" checked data-key="' + s.key +
             '"><span>' + esc(s.name) + '</span><i id="n-' + s.key + '">' + s.n + "</i></label>";
@@ -1320,9 +1358,20 @@ document.getElementById("toc").addEventListener("change", e => {
   if (!cb) return;
   if (cb.checked) state.sel.add(cb.dataset.key); else state.sel.delete(cb.dataset.key);
   if (mainEl.dataset.painted === "1") syncSel(); else apply();
-  saveLater();
+  refreshGtog(); saveLater();
 });
 document.getElementById("toc").addEventListener("click", e => {
+  const tog = e.target.closest(".gtog");
+  if (tog) {
+    e.preventDefault(); e.stopPropagation();
+    const keys = (tog.dataset.keys || "").split(",").filter(Boolean);
+    const all = keys.length && keys.every(k => state.sel.has(k));
+    if (state.favOnly) { state.favOnly = false; state.pick.clear(); }
+    setKeys(keys, !all);
+    if (mainEl.dataset.painted === "1") syncSel(); else apply();
+    refreshGtog(); saveLater();
+    return;
+  }
   const lab = e.target.closest(".sub");
   if (!lab) return;
   if (e.target.tagName === "INPUT") return;
