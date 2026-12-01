@@ -1007,7 +1007,7 @@ function priceHtml(it) {
     const hit = (paid && cur < it.pl);
     const tip = "档案最低" + kind + "价 " + won(it.pl) + "（" + (it.ple || "") + " 活动期）";
     bits.push('<span class="pb low' + (hit ? " hit" : "") + '" title="' + tip + '">' +
-      (hit ? kind + "史低 " + won(cur) : kind + "史低 " + won(it.pl)) + "</span>");
+      (hit ? kind + "新低 " + won(cur) : kind + "史低 " + won(it.pl)) + "</span>");
   }
   if (!bits.length && (it.n || 0) > 1 && it.stot != null) {
     bits.push('<span class="pb">全卷 ' + won(it.stot) + "</span>");
