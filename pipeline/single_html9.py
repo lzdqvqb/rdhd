@@ -1263,7 +1263,8 @@ function openLb(k) {
     if ((it.n || 0) > 1 && it.stot != null) {
       const dd = (it.sreg && it.stot < it.sreg) ? Math.round((1 - it.stot / it.sreg) * 1000) / 10 : 0;
       rows.push('<span class="k"></span><div class="r"><i>全卷</i><b>' + won(it.stot) + "</b>" +
-        (dd > 0 ? ' <s>' + won(it.sreg) + '</s> <i class="nw">-' + dd + "%</i>" : "") + "</div>");
+        (dd > 0 ? ' <s>' + won(it.sreg) + '</s> <i class="nw">-' + dd + "%</i>" : "") +
+        ' <i class="nw">· ' + it.n + " 卷</i></div>");
     }
   }
   if (!rows.length) rows.push('<span class="k">价格</span><div class="r">官网未给出售价</div>');
