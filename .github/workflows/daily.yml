@@ -1,0 +1,79 @@
+name: daily-price-refresh
+
+# 每天抓一次现价 → 校验 → 重建 → 只把 index.html 以「单次提交」推到 pages 分支
+# 历史不会累积：每次都用 --force 推一个全新提交，pages 分支永远只有 1 个提交
+on:
+  schedule:
+    - cron: "0 19 * * *"      # 19:00 UTC = 03:00 北京时间（12:00 前一定跑完）
+  workflow_dispatch:           # 也可以手动点一下
+  push:
+    branches: [main]           # 改了生成器或数据就重建一次
+
+permissions:
+  contents: write              # 只给推送权限，不给别的
+
+concurrency:
+  group: daily-price-refresh   # 同一时间只跑一个，防止两次抓取互相覆盖
+  cancel-in-progress: false
+
+jobs:
+  build:
+    # 只允许本仓库 main 分支触发，fork 的 PR 永远不会跑到这里
+    if: github.repository == 'lzdqvqb/rdhd'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      PYTHONUNBUFFERED: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: 安装依赖
+        run: pip install --quiet curl_cffi
+
+      - name: 抓现价（22k 次 book-api，约 10–15 分钟）
+        run: python pipeline/price.py
+
+      - name: 校验（失败率过高则不发布）
+        run: python pipeline/guard.py
+
+      - name: 重建页面
+        env:
+          RIDI_OUT: dist/index.html
+        run: python pipeline/single_html9.py
+
+      - name: 体积与完整性检查
+        run: |
+          python - <<'PY'
+          import io, os, re, sys
+          p = "dist/index.html"
+          size = os.path.getsize(p)
+          html = io.open(p, encoding="utf-8").read()
+          print("size = %.2f MB" % (size / 1048576))
+          if size < 3 * 1048576:
+              print("FAIL: 产物过小，疑似构建不完整"); sys.exit(1)
+          for must in ["数据更新", "只看打折", "仅看史低", "档案最低"]:
+              if must not in html:
+                  print("FAIL: 缺少标记", must); sys.exit(1)
+          m = re.search(r"数据更新 (\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2})", html)
+          print("stamp =", m.group(1) if m else "?")
+          if not m:
+              print("FAIL: 没有时间戳"); sys.exit(1)
+          PY
+
+      - name: 推送首页到 pages 分支（单次提交，不留历史）
+        run: |
+          git config user.name "ridi-bot"
+          git config user.email "ridi-bot@users.noreply.github.com"
+          mkdir -p _pub && cp dist/index.html _pub/index.html
+          cd _pub
+          git init -q -b pages
+          git add index.html
+          git commit -q -m "daily update $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" pages:pages
