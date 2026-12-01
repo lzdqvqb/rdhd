@@ -4,6 +4,7 @@
       封面尺寸四档、收藏选择导出图片、封面补全数据合并。
 """
 import json, os, re
+from datetime import datetime as _dt, timedelta as _td, timezone as _tz
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -159,6 +160,10 @@ if os.path.exists(EVF):
     _ev = json.load(open(EVF, encoding="utf-8"))
     _ev = [x for x in _ev if x.get("sub") != "테스트"]
     EV_MID = "[最高 90% 折扣] 2026 租赁收官"
+    _kst_now = _dt.now(_tz(_td(hours=9))).replace(tzinfo=None)
+    EV_END = _dt(2026, 12, 14, 23, 59)
+    EV_CLOSED = _kst_now > EV_END
+    EV_HIDE = _kst_now > EV_END + _td(days=1)
     EV_KEY = "ev161"
     EV_BUCKETS = [(90, "90% 折扣"), (80, "80% 折扣"), (70, "70% 折扣"),
                   (60, "60% 折扣"), (50, "50% 折扣"), (1, "50% 以下")]
@@ -200,13 +205,19 @@ if os.path.exists(EVF):
                 have_t.add(norm(x.get("t")))
                 ev_added += 1
         items.sort(key=lambda i: -(i.get("rtd") or 0))
-        secs.append({"key": "%s_%d" % (EV_KEY, k), "g": "限时 0 元租赁",
+        if EV_HIDE:
+            continue
+        sec = {"key": "%s_%d" % (EV_KEY, k), "g": "限时 0 元租赁",
                      "gk": "line", "gkor": "웹소설 0원 대여", "mid": EV_MID,
-                     "name": label, "kor": label, "code": "", "eid": 101161,
-                     "n": len(items), "items": items})
+               "name": label, "kor": label, "code": "", "eid": 101161,
+               "n": len(items), "items": items}
+        if EV_CLOSED:
+            sec["end"] = 1
+        secs.append(sec)
     if fan_e is not None:
         fan_e["n"] = len(fan_e["items"])
-    print("活动 101161:", len(_ev), "册，并入文字类补充", ev_added)
+    print("活动 101161:", len(_ev), "册，并入文字类补充", ev_added,
+          "| 已结束" if EV_CLOSED else "| 进行中", "| 隐藏" if EV_HIDE else "")
 
 # 分卷价格（series.json：n 卷数 / smin,smax 单卷区间 / stot,sreg 全卷现价与原价）
 SERF = _pick("series.json", os.path.join(os.path.dirname(os.path.abspath(__file__)), "series.json"))
@@ -440,7 +451,6 @@ for s in secs:
     print("  %-12s %-8s %-10s %d" % (s["g"], s["mid"] or "-", s["name"], s["n"]))
 
 DATA = json.dumps(secs, ensure_ascii=False, separators=(",", ":"))
-from datetime import datetime as _dt, timedelta as _td, timezone as _tz
 STAMP = _dt.now(_tz(_td(hours=9))).strftime("%Y-%m-%d %H:%M") + "（韩国时间）"
 META = json.dumps({"cz": CODE_ZH, "gm": GROUP_META, "stamp": STAMP}, ensure_ascii=False, separators=(",", ":"))
 
@@ -578,6 +588,7 @@ section.sc{margin-bottom:clamp(22px,2.8vw,34px);scroll-margin-top:calc(var(--hh,
 .sh h2{margin:0;font-size:clamp(15.5px,2vw,18px);font-weight:700;color:var(--txt)}
 .sh .gr{font-size:12px;color:var(--dim);border:1px solid var(--line);border-radius:20px;padding:2px 9px;background:var(--panel)}
 .sh .ev{font-size:12px;color:var(--acc)}
+.sh .endtag{display:inline-block;padding:2px 8px;border-radius:999px;background:#efe6df;color:#8a4a33;font-size:11.5px;font-weight:600;flex:0 0 auto}
 .sh .ev a{text-decoration:underline;text-underline-offset:2px}
 .sh .cnt{margin-left:auto;font-size:12.5px;color:var(--dim)}
 .ghead{margin:2px 0 14px;padding-top:4px}
@@ -1018,8 +1029,9 @@ const titleOf = sec => sec.mid ? sec.mid + " · " + sec.name : sec.name;
 
 function sectionHtml(sec, list) {
   const cap = state.cap[sec.key] || PAGE, slice = list.slice(0, cap);
-  const ev = sec.eid ? '<span class="ev"><a href="https://ridibooks.com/event/' + sec.eid +
-    '" target="_blank" rel="noopener">活动页</a></span>' : "";
+  const ev = (sec.eid ? '<span class="ev"><a href="https://ridibooks.com/event/' + sec.eid +
+    '" target="_blank" rel="noopener">活动页</a></span>' : "") +
+    (sec.end ? '<span class="endtag">活动已结束</span>' : "");
   let h = '<section class="sc" id="sec-' + sec.key + '"><div class="sh"><h2>' + esc(titleOf(sec)) +
     '</h2><span class="gr">' + esc(sec.kor) + "</span>" + ev + '<span class="cnt">' + list.length + " 册</span></div>" +
     '<div class="grid">' + slice.map(it => card(it, sec)).join("") + "</div>";
