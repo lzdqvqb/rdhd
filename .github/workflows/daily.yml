@@ -4,24 +4,30 @@ name: daily-price-refresh
 # 历史不会累积：每次都用 --force 推一个全新提交，pages 分支永远只有 1 个提交
 on:
   schedule:
-    - cron: "0 19 * * *"      # 19:00 UTC = 03:00 北京时间（12:00 前一定跑完）
-  workflow_dispatch:           # 也可以手动点一下
+    - cron: "0 19 * * *"      # 19:00 UTC = 03:00 北京时间
+  workflow_dispatch:
+    inputs:
+      skip_price:
+        description: "跳过抓价，只重建与发布（用于调试）"
+        type: choice
+        options: ["false", "true"]
+        default: "false"
   push:
-    branches: [main]           # 改了生成器或数据就重建一次
+    branches: [main]
+    paths: ["pipeline/**", ".github/workflows/**"]
 
 permissions:
-  contents: write              # 只给推送权限，不给别的
+  contents: write
 
 concurrency:
-  group: daily-price-refresh   # 同一时间只跑一个，防止两次抓取互相覆盖
+  group: daily-price-refresh
   cancel-in-progress: false
 
 jobs:
   build:
-    # 只允许本仓库 main 分支触发，fork 的 PR 永远不会跑到这里
     if: github.repository == 'lzdqvqb/rdhd'
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 45
     env:
       PYTHONUNBUFFERED: "1"
     steps:
@@ -33,11 +39,13 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
+          cache-dependency-path: pipeline/requirements.txt
 
       - name: 安装依赖
-        run: pip install --quiet curl_cffi
+        run: pip install --quiet -r pipeline/requirements.txt
 
       - name: 抓现价（22k 次 book-api，约 10–15 分钟）
+        if: github.event.inputs.skip_price != 'true'
         run: python pipeline/price.py
 
       - name: 校验（失败率过高则不发布）
@@ -58,13 +66,13 @@ jobs:
           print("size = %.2f MB" % (size / 1048576))
           if size < 3 * 1048576:
               print("FAIL: 产物过小，疑似构建不完整"); sys.exit(1)
-          for must in ["数据更新", "只看打折", "史低", "档案最低"]:
+          for must in ["数据更新", "只看打折", "史低", "档案最低", "收藏价", "租赁价"]:
               if must not in html:
                   print("FAIL: 缺少标记", must); sys.exit(1)
-          m = re.search(r"数据更新 (\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2})", html)
-          print("stamp =", m.group(1) if m else "?")
+          m = re.search(r"数据更新 (\d{4}-\d{2}-\d{2} \d{2}:\d{2})", html)
           if not m:
               print("FAIL: 没有时间戳"); sys.exit(1)
+          print("stamp =", m.group(1))
           PY
 
       - name: 推送首页到 pages 分支（单次提交，不留历史）
