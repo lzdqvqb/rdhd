@@ -458,9 +458,34 @@ def code_of(b):
         return "m"
     if fmt in ("epub", "pdf"):
         return "e"
+    if g[3]:
+        return "w"
+    if g[1]:
+        return "m"
     return None
 
 print("genre", len(GENRE))
+
+# 补抓回来的 format（原 genre.json 里这些书 format 为空）
+_F2 = {}
+_f2p = _pick("format2.json", os.path.join(os.path.dirname(os.path.abspath(__file__)), "format2.json"))
+try:
+    _F2 = json.load(open(_f2p, encoding="utf-8"))
+except Exception as _e:
+    print("format2 load fail:", _f2p, type(_e).__name__)
+    _F2 = {}
+for _b2, _v2 in _F2.items():
+    _old = GENRE.get(_b2)
+    if _old is None:
+        GENRE[_b2] = _v2
+    elif not _old[4] and _v2[4]:
+        _v2 = list(_v2)
+        if _v2[1] is None:
+            _v2[1] = _old[1]
+        if _v2[3] is None:
+            _v2[3] = _old[3]
+        GENRE[_b2] = _v2
+print("format2", len(_F2), "genre_after", len(GENRE))
 
 CPAIR = {}
 _CF = _pick("cpair.json", os.path.join(os.path.dirname(os.path.abspath(__file__)), "cpair.json"))
@@ -588,7 +613,7 @@ for _key in TEXT_KEYS:
     _s["items"] = _keep
 print("cpair2_swapped", _swapped, "cpair2_moved", _moved)
 
-# ---- 文字类分区里实为网漫的条目：迁到 网漫 / BL 网漫（目标已有同书则只从原分区移除）----
+# ---- 文字类分区里实为漫画/网漫的条目：迁到图画类对应分区（图画类已有同书则只从原分区移除）----
 _wmoved = _wdropped = 0
 _PIC_ALL = ("comic", "webtoon", "blcomic", "blwebtoon")
 _pic_have = set()
@@ -599,23 +624,24 @@ for _key in TEXT_KEYS:
     _s = _secmap.get(_key)
     if not _s:
         continue
-    _tgt = _secmap.get("blwebtoon" if _key in _BL_TXT else "webtoon")
-    if _tgt is None:
-        continue
-    _titems = _tgt.setdefault("items", [])
+    _is_bl = _key in _BL_TXT
     _keep = []
     for _it in (_s.get("items") or []):
         _b = _it.get("b") or ""
         _cdx = _it.get("cd") or code_of(_b) or ""
-        if _cdx != "w" or not _b:
+        if _cdx not in ("m", "w") or not _b:
+            _keep.append(_it)
+            continue
+        _tgt = _secmap.get(("bl" if _is_bl else "") + ("comic" if _cdx == "m" else "webtoon"))
+        if _tgt is None:
             _keep.append(_it)
             continue
         if _b in _pic_have:
             _wdropped += 1
             continue
         _mv = dict(_it)
-        _mv["cd"] = "w"
-        _titems.append(_mv)
+        _mv["cd"] = _cdx
+        _tgt.setdefault("items", []).append(_mv)
         _pic_have.add(_b)
         _wmoved += 1
     _s["items"] = _keep
