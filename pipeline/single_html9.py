@@ -217,6 +217,17 @@ if os.path.exists(EVF):
     if fan_e is not None:
         fan_e["n"] = len(fan_e["items"])
 
+# 限时 0 元租赁 / 限时折扣活动：这两类分区里的书都是电子书
+_ev_like = 0
+for _s in secs:
+    if _s.get("gk") not in ("line", "ev"):
+        continue
+    for _it in _s.get("items") or []:
+        _it["cd"] = "e"
+        _it.pop("f", None)
+        _ev_like += 1
+print("ebook_only", _ev_like)
+
 # ---- 活动新书中文译名（trans_ev.json: b_id -> 中文名）----
 TREV = _pick("trans_ev.json", os.path.join(os.path.dirname(os.path.abspath(__file__)), "trans_ev.json"))
 if os.path.exists(TREV):
@@ -764,6 +775,17 @@ print("total", total, "lineup", line_total, "multi", multi, "nocover", nocover)
 for s in secs:
     print("  %-12s %-8s %-10s %d" % (s["g"], s["mid"] or "-", s["name"], s["n"]))
 
+# 限时 0 元租赁 / 限时折扣活动：最终统一按电子书标注（序列化前，避免被后续 code_of 覆盖）
+_ev_like = 0
+for _s in secs:
+    if _s.get("gk") not in ("line", "ev"):
+        continue
+    for _it in _s.get("items") or []:
+        _it["cd"] = "e"
+        _it.pop("f", None)
+        _ev_like += 1
+print("ebook_only", _ev_like)
+
 DATA = json.dumps(secs, ensure_ascii=False, separators=(",", ":"))
 STAMP = _dt.now(_tz(_td(hours=9))).strftime("%Y-%m-%d %H:%M") + "（韩国时间）"
 META = json.dumps({"cz": CODE_ZH, "gm": GROUP_META, "stamp": STAMP}, ensure_ascii=False, separators=(",", ":"))
@@ -939,6 +961,7 @@ section.sc{margin-bottom:clamp(22px,2.8vw,34px);scroll-margin-top:calc(var(--hh,
 .chip.ev{background:#6a4bb8;border-color:transparent;color:#fff;font-weight:600}
 .chip.lowd.hit{background:#1f7a4d;border-color:#166b41;color:#fff}
 .chip.lowd{background:#e8f4ee;border-color:#b6ddc8;color:#1f7a4d;font-weight:700}
+.tnote{font-size:12px;line-height:1.55;color:var(--dim);flex:1 1 320px;min-width:220px;max-width:640px}
 .lgw{position:relative;margin-left:auto}
 .lgb{border:1px solid var(--line2);background:var(--card);color:var(--txt2);border-radius:999px;
   padding:4px 11px;font-size:12px;cursor:pointer;font-family:inherit}
@@ -1342,11 +1365,11 @@ function chips(it, sec) {
       c === sec.code ? "本书在本分类的售卖形式" : "该书另有" + (META.cz[c] || c) + "版"]));
   } else if (it.cd || sec.code) {
     const _c2 = it.cd || sec.code;
-    out.push([META.cz[_c2] || _c2,
-      (it.cd && META.cz[sec.code] && it.cd !== sec.code) ? "alt" : "own",
-      (it.cd && sec.code && it.cd !== sec.code)
-        ? "官网分类为" + (META.cz[_c2] || _c2) + "，本分区收录的是该书另一条目"
-        : "本书在本分类的售卖形式"]);
+    const _nm = META.cz[_c2] || _c2;
+    const _diff = !!(it.cd && META.cz[sec.code] && it.cd !== sec.code);
+    out.push([_nm, _diff ? "alt" : "own",
+      "该书在对应分区为" + _nm + "（即出售方式）" +
+      (_diff ? "；本分区标签为" + META.cz[sec.code] : "")]);
   }
   return out.map(c => '<span class="chip ' + c[1] + '" title="' + esc(c[2]) + '">' + esc(c[0]) + "</span>").join("");
 }
@@ -1354,6 +1377,7 @@ function chips(it, sec) {
 function won(v) { return v == null ? "-" : "₩" + Number(v).toLocaleString("en-US"); }
 function priceHtml(it) {
   const bits = [];
+  const UA = it.cd === "w" ? "全本" : "全卷";
   if (it.p) {
     const d = (it.dp || 0) > 0;
     bits.push('<span class="pb' + (d ? " off" : "") + '">收藏 ' + won(it.p) + (d ? " -" + it.dp + "%" : "") + "</span>");
@@ -1365,7 +1389,7 @@ function priceHtml(it) {
       (it.rd ? " · " + it.rd + "天" : "") + "</span>");
   }
   if (!bits.length && (it.n || 0) > 1 && it.stot != null) {
-    bits.push('<span class="pb">全卷 ' + won(it.stot) + "</span>");
+    bits.push('<span class="pb">' + UA + " " + won(it.stot) + "</span>");
   }
   return bits.length ? '<div class="pr">' + bits.join("") + "</div>" : "";
 }
@@ -1871,6 +1895,11 @@ function openLb(k) {
   const h = byKey[k];
   if (!h) return;
   const it = h.it, img = document.getElementById("lbimg");
+  const _ihwa = it.cd === "w";
+  const U1 = _ihwa ? "单话" : "单卷";
+  const UA = _ihwa ? "全本" : "全卷";
+  const UC = _ihwa ? "话" : "卷";
+  const US = _ihwa ? "每话" : "每卷";
   if (it.b) { img.src = "https://img.ridicdn.net/cover/" + it.b + "/xxlarge"; img.style.display = ""; }
   else { img.removeAttribute("src"); img.style.display = "none"; }
   document.getElementById("lbt").textContent = it.t;
@@ -1908,29 +1937,29 @@ function openLb(k) {
         ((it.rtp || 0) > it.rt ? ' <s>' + won(it.rtp) + '</s> <i class="nw">-' + rdsc + "%</i>" : "") +
         (days ? ' <i style="min-width:auto">' + days + "</i>" : "");
     }
-    rows.push('<span class="k">租赁</span><div class="r"><i>单卷</i>' + unit + "</div>");
+    rows.push('<span class="k">租赁</span><div class="r"><i>' + U1 + "</i>" + unit + "</div>");
     if (multi && it.xrp != null && it.xrp > 0) {
       const xd = it.xrd > 0 ? ' <s>' + won(it.xrr) + '</s> <i class="nw">-' + it.xrd + "%</i>" : "";
-      rows.push('<span class="k"></span><div class="r"><i>全卷</i><b>' + won(it.xrp) + "</b>" + xd +
-        ' <span style="color:var(--dim)">每卷 · ' + (it.xbn || it.n) + " 卷" +
+      rows.push('<span class="k"></span><div class="r"><i>' + UA + "</i><b>" + won(it.xrp) + "</b>" + xd +
+        ' <span style="color:var(--dim)">' + US + ' · ' + (it.xbn || it.n) + UC +
         (it.xrdy ? " · " + it.xrdy + "日" : " · 期限以官网为准") + "</span></div>");
     } else if (multi) {
       if (!free) {
-        rows.push('<span class="k"></span><div class="r"><i>全卷</i><b>' + won(it.rt) + "</b>" +
+        rows.push('<span class="k"></span><div class="r"><i>' + UA + "</i><b>" + won(it.rt) + "</b>" +
           ((it.rtp || 0) > it.rt ? ' <s>' + won(it.rtp) + '</s> <i class="nw">-' + rdsc + "%</i>" : "") +
-          ' <span style="color:var(--dim)">每卷 · ' + it.n + " 卷" + (days ? " · " + days : "") + "</span></div>");
+          ' <span style="color:var(--dim)">' + US + ' · ' + it.n + UC + (days ? " · " + days : "") + "</span></div>");
       } else if (paidRent) {
         const bc = rf.bc || it.n;
         const unitP = rf.mnp;
         const regP = (rf.rp && rf.rp > 0 && bc > 0) ? Math.round(rf.rp / bc) : 0;
-        rows.push('<span class="k"></span><div class="r"><i>全卷</i><b>' + won(unitP) + "</b>" +
+        rows.push('<span class="k"></span><div class="r"><i>' + UA + "</i><b>" + won(unitP) + "</b>" +
           (regP > unitP ? ' <s>' + won(regP) + '</s> <i class="nw">-' + (Math.round((1 - unitP / regP) * 1000) / 10) + "%</i>" : "") +
-          ' <span style="color:var(--dim)">每卷 · ' + bc + " 卷</span>" +
+          ' <span style="color:var(--dim)">' + US + ' · ' + bc + UC + "</span>" +
           ' <i class="nw" style="color:var(--dim)">期限以官网为准</i></div>');
       } else if (rf) {
-        rows.push('<span class="k"></span><div class="r" style="color:var(--dim)"><i>全卷</i>仅部分免费，不提供付费租赁</div>');
+        rows.push('<span class="k"></span><div class="r" style="color:var(--dim)"><i>' + UA + "</i>仅部分免费，不提供付费租赁</div>");
       } else {
-        rows.push('<span class="k"></span><div class="r" style="color:var(--dim)"><i>注</i>免费仅限部分卷，具体卷数以官网为准</div>');
+        rows.push('<span class="k"></span><div class="r" style="color:var(--dim)"><i>注</i>免费仅限部分' + UC + "，具体" + UC + "数以官网为准</div>");
       }
     }
   }
@@ -1938,16 +1967,16 @@ function openLb(k) {
     const d = (it.dp || 0) > 0;
     const lo = (it.smin != null ? it.smin : it.p), hi = (it.smax != null ? it.smax : it.p);
     const range = (lo && hi && lo !== hi) ? (won(lo) + " ~ " + won(hi)) : won(it.p);
-    rows.push('<span class="k">收藏</span><div class="r"><i>单卷</i><b>' + range + "</b>" +
+    rows.push('<span class="k">收藏</span><div class="r"><i>' + U1 + "</i><b>" + range + "</b>" +
       (d ? ' <s>' + won(it.rp) + '</s> <i class="nw">-' + it.dp + "%</i>" : "") + "</div>");
     if ((it.n || 0) > 1 && (it.xbp != null || it.stot != null)) {
       const tp = it.xbp != null ? it.xbp : it.stot;
       const tr = it.xbp != null ? (it.xbr || 0) : (it.sreg || 0);
       const tc = it.xbp != null ? (it.xbd || 0) : 0;
       const dd = (tr && tp < tr) ? (tc > 0 ? tc : Math.round((1 - tp / tr) * 1000) / 10) : 0;
-      rows.push('<span class="k"></span><div class="r"><i>全卷</i><b>' + won(tp) + "</b>" +
+      rows.push('<span class="k"></span><div class="r"><i>' + UA + "</i><b>" + won(tp) + "</b>" +
         (dd > 0 ? ' <s>' + won(tr) + '</s> <i class="nw">-' + dd + "%</i>" : "") +
-        ' <i class="nw">（' + (it.xbn || it.n) + " 卷）</i></div>");
+        ' <i class="nw">（' + (it.xbn || it.n) + " " + UC + "）</i></div>");
     }
   }
   if (it.p == null && (it.n || 0) > 1 && it.stot != null) {
@@ -1957,8 +1986,8 @@ function openLb(k) {
     if (lo0 != null && hi0 != null) { r0 = (lo0 === hi0) ? won(lo0) : (won(lo0) + " ~ " + won(hi0)); dim0 = false; }
     else if (lo0 != null) { r0 = won(lo0); dim0 = false; }
     rows.push('<span class="k">收藏</span><div class="r"' + (dim0 ? ' style="color:var(--dim)"' : "") +
-      "><i>单卷</i>" + (dim0 ? r0 : "<b>" + r0 + "</b>") + "</div>");
-    rows.push('<span class="k"></span><div class="r"><i>全卷</i><b>' + won(it.stot) + "</b>" +
+      "><i>" + U1 + "</i>" + (dim0 ? r0 : "<b>" + r0 + "</b>") + "</div>");
+    rows.push('<span class="k"></span><div class="r"><i>' + UA + "</i><b>" + won(it.stot) + "</b>" +
       (dd0 > 0 ? ' <s>' + won(it.sreg) + '</s> <i class="nw">-' + dd0 + "%</i>" : "") +
       ' <i class="nw">（' + it.n + " 卷）</i></div>");
   }
@@ -2061,7 +2090,8 @@ function buildScaleBar() {
           '<div class="tf"><span>史低折扣</span>' + seg("lowseg", [["0", "隐藏"], ["1", "显示"]], state.showLow ? "1" : "0", "l") + "</div>" +
           '<div class="tf"><span>官网按钮</span>' + seg("goseg", [["0", "显示"], ["1", "隐藏"]], state.hideGo ? "1" : "0", "g") + "</div>" +
         "</div></details>" +
-      '<div class="lgw"><button class="lgb" id="lgb" aria-expanded="false">标签说明</button>' +
+      '<div class="lgw"><span class="tnote">勾选或取消勾选左侧目录时界面不会自动刷新：请随便点一下上方任意「范围」或「排序」选项刷新一次，再切回需要的范围与排序即可。</span>' +
+        '<button class="lgb" id="lgb" aria-expanded="false">标签说明</button>' +
         '<div class="lgp" id="lgp" hidden>' +
           '<b>封面上的标签</b>' +
           '<div class="lgr"><i class="chip line">0元租赁</i><u>整本可免费租赁</u></div>' +
