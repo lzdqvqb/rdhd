@@ -276,6 +276,48 @@ for _sc in secs:
             _tn += 1
 print("title_norm", _tn)
 
+# ---- 同一作品跨分区合并：以 b_id 优先，其次 规范书名+作者 ----
+_MERGE_FIELDS = ("b", "p", "rp", "dp", "rt", "rtp", "rd", "n", "smin", "smax", "stot",
+                 "sreg", "pl", "plk", "ple", "pld", "plp", "hp", "hk", "hd", "hdp",
+                 "hc", "hs", "r", "rc", "z", "ot", "a", "t")
+
+
+def _mkey(it_):
+    b_ = it_.get("b")
+    if b_:
+        return "b:" + str(b_)
+    return "t:" + ((it_.get("t") or "").strip().lower() + "\u0001" + (it_.get("a") or "").strip().lower())
+
+
+_master = {}
+_merged = 0
+for _sc in secs:
+    _kept = []
+    _seen = set()
+    for _it in _sc["items"]:
+        _k = _mkey(_it)
+        if _k in _seen:            # 同分区内重复
+            _merged += 1
+            _src = _master.get(_k)
+            if _src is not None and _src is not _it:
+                for _f in _MERGE_FIELDS:
+                    if _src.get(_f) in (None, "") and _it.get(_f) not in (None, ""):
+                        _src[_f] = _it[_f]
+            continue
+        _seen.add(_k)
+        _src = _master.get(_k)
+        if _src is None:
+            _master[_k] = _it
+        else:
+            for _f in _MERGE_FIELDS:
+                if _src.get(_f) in (None, "") and _it.get(_f) not in (None, ""):
+                    _src[_f] = _it[_f]
+            _it = _src
+        _kept.append(_it)
+    _sc["items"] = _kept
+    _sc["n"] = len(_kept)
+print("merge_drop", _merged)
+
 _rank = {k: i for i, k in enumerate(ORDER)}
 # 限时折扣活动紧跟在「限时 0 元租赁」之后
 _ev_seq = [("ev161_%d" % k) for k in (90, 80, 70, 60, 50, 1)]
@@ -948,7 +990,7 @@ body.nogo .acts .go{display:none}
 <script>
 const SECTIONS = __DATA__;
 const META = __META__;
-const PAGE = innerWidth <= 700 ? 36 : (innerWidth <= 1100 ? 84 : 120), STEP = 180;
+const PAGE = innerWidth <= 700 ? 24 : (innerWidth <= 1100 ? 40 : 48), STEP = 144;
 const SCALES = [[96, "紧凑", 10.8], [124, "标准", 12.4], [156, "大", 13.8], [196, "特大", 15.4]];
 
 const LS = "ridi.v3";
@@ -1127,7 +1169,7 @@ function card(it, sec, opts) {
     '<button class="th" data-k="' + esc(k) + '" title="点击放大封面">' + th +
       pick + "</button>" +
     '<button class="fav' + (on ? " on" : "") + '" data-k="' + esc(k) + '" title="收藏 / 取消收藏">' + (on ? "♥" : "♡") + "</button>" +
-    (chips(it, sec) ? '<div class="ctl">' + chips(it, sec) + "</div>" : "") +
+    (function () { const c = chips(it, sec); return c ? '<div class="ctl">' + c + "</div>" : ""; })() +
     '<button class="tt" data-k="' + esc(k) + '" title="点击复制书名">' + esc(it.t) + "</button>" +
     (it.z ? '<div class="tz">' + esc(it.z) + "</div>" : "") + rt + priceHtml(it) +
     '<div class="au">' + esc(it.a) + "</div>" +
@@ -1596,10 +1638,13 @@ function openLb(k) {
     rows.push('<span class="k">租赁</span><div class="r"><i>单卷</i>' + price +
       (it.rd ? ' <i style="min-width:auto">' + it.rd + "日</i>" : "") + "</div>");
     if ((it.n || 0) > 1) {
-      if (free) rows.push('<span class="k"></span><div class="r" style="color:var(--dim)"><i>注</i>免费仅限部分卷，具体卷数以官网为准</div>');
-      rows.push('<span class="k"></span><div class="r"><i>全卷</i>' +
-        (free ? '<span class="free">권당 免费</span>' : '<span style="color:var(--dim)">권당 ' + won(it.rt) + "</span>") +
-        ' <i class="nw">（' + it.n + " 卷）</i></div>");
+      if (free) {
+        rows.push('<span class="k"></span><div class="r" style="color:var(--dim)"><i>注</i>免费仅限部分卷，具体卷数以官网为准</div>');
+      } else {
+        rows.push('<span class="k"></span><div class="r"><i>全卷</i>' +
+          '<span style="color:var(--dim)">권당 ' + won(it.rt) + "</span>" +
+          ' <i class="nw">（' + it.n + " 卷）</i></div>");
+      }
     }
   }
   if (it.p != null) {
@@ -1617,15 +1662,15 @@ function openLb(k) {
   }
   if (it.p == null && (it.n || 0) > 1 && it.stot != null) {
     const dd0 = (it.sreg && it.stot < it.sreg) ? Math.round((1 - it.stot / it.sreg) * 1000) / 10 : 0;
-    rows.push('<span class="k">收藏</span><div class="r"><i>全卷</i><b>' + won(it.stot) + "</b>" +
-      (dd0 > 0 ? ' <s>' + won(it.sreg) + '</s> <i class="nw">-' + dd0 + "%</i>" : "") +
-      ' <i class="nw">（' + it.n + " 卷）</i></div>");
     let r0 = "以官网为准", dim0 = true;
     const lo0 = it.smin, hi0 = it.smax;
     if (lo0 != null && hi0 != null) { r0 = (lo0 === hi0) ? won(lo0) : (won(lo0) + " ~ " + won(hi0)); dim0 = false; }
     else if (lo0 != null) { r0 = won(lo0); dim0 = false; }
-    rows.push('<span class="k"></span><div class="r"' + (dim0 ? ' style="color:var(--dim)"' : "") +
+    rows.push('<span class="k">收藏</span><div class="r"' + (dim0 ? ' style="color:var(--dim)"' : "") +
       "><i>单卷</i>" + (dim0 ? r0 : "<b>" + r0 + "</b>") + "</div>");
+    rows.push('<span class="k"></span><div class="r"><i>全卷</i><b>' + won(it.stot) + "</b>" +
+      (dd0 > 0 ? ' <s>' + won(it.sreg) + '</s> <i class="nw">-' + dd0 + "%</i>" : "") +
+      ' <i class="nw">（' + it.n + " 卷）</i></div>");
   }
   if (!rows.length) rows.push('<span class="k">价格</span><div class="r">官网未给出售价</div>');
   let pb = ['<div class="lpg">' + rows.join("") + "</div>"];
