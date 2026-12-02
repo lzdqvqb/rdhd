@@ -461,6 +461,61 @@ def code_of(b):
 
 print("genre", len(GENRE))
 
+CPAIR = {}
+_CF = _pick("cpair.json", os.path.join(os.path.dirname(os.path.abspath(__file__)), "cpair.json"))
+try:
+    CPAIR = json.load(open(_CF, encoding="utf-8"))
+except Exception as _e:
+    print("cpair load fail:", _CF, type(_e).__name__)
+    CPAIR = {}
+print("cpair", len(CPAIR))
+
+PIC_KEYS = ("comic", "webtoon", "blcomic", "blwebtoon")
+_cpair_hit = 0
+for _s in secs:
+    if (_s.get("key") or "") not in PIC_KEYS:
+        continue
+    _items = _s.get("items") or []
+    for _i, _it in enumerate(_items):
+        _cp = CPAIR.get(_it.get("b") or "")
+        if not _cp:
+            continue
+        _it = dict(_it)
+        _items[_i] = _it
+        _fmt, _n = _cp[1], _cp[2] or 1
+        _buy, _buy_reg, _buy_dp = _cp[3], _cp[4], _cp[5]
+        _rt, _rt_reg, _rt_days = _cp[6], _cp[7], _cp[9]
+        _it["b"] = _cp[0]
+        _it["cd"] = "w" if _fmt == "webtoon" else "m"
+        _it["n"] = _n
+        if _buy:
+            _it["p"] = _buy
+            if _buy_reg and _buy_reg > _buy:
+                _it["rp"] = _buy_reg
+            if _buy_dp:
+                _it["dp"] = _buy_dp
+        if _rt is not None:
+            _it["rt"] = _rt
+            if _rt_reg and _rt_reg > _rt:
+                _it["rtp"] = _rt_reg
+            if _rt_days:
+                _it["rd"] = _rt_days
+        _it.pop("stot", None); _it.pop("sreg", None); _it.pop("f7", None)
+        _it.pop("xbp", None); _it.pop("xbr", None); _it.pop("xbd", None); _it.pop("xbn", None)
+        _it.pop("xrp", None); _it.pop("xrr", None); _it.pop("xrd", None)
+        _it.pop("xrn", None); _it.pop("xrdy", None)
+        if _buy:
+            _it["stot"] = _buy * _n
+            _it["smin"] = _buy
+            _it["smax"] = _buy
+        if _rt:
+            _it["xrp"] = _rt * _n
+            _it["xbn"] = _n
+            _it["xrdy"] = _rt_days or 3
+        _it["ln"] = 0
+        _cpair_hit += 1
+print("cpair_hit", _cpair_hit)
+
 A2_SET = ARCH2.get("set") or {}
 A2_UNIT = ARCH2.get("unit") or {}
 A2_MX = ARCH2.get("mx") or {}
