@@ -310,7 +310,17 @@ for _sc in secs:
             elif _b not in _FAM_OF:
                 _FAM_OF[_b] = "novel"
 
+def amatch(a, b):
+    if not a or not b:
+        return True
+    if a == b or a in b or b in a:
+        return True
+    return bool(set(a.split(",")) & set(b.split(",")))
+
 def famof(it):
+    cd = it.get("cd") or code_of(it.get("b"))
+    if cd:
+        return "comic" if cd in ("m", "w") else "novel"
     return _FAM_OF.get(it.get("b") or "") or "novel"
 
 def unit_label(fam, unit):
@@ -428,6 +438,29 @@ try:
 except Exception as _e:
     print("archive2 load fail:", A2F, type(_e).__name__)
     ARCH2 = {}
+GENRE = {}
+_GF = _pick("genre.json", os.path.join(os.path.dirname(os.path.abspath(__file__)), "genre.json"))
+try:
+    GENRE = json.load(open(_GF, encoding="utf-8"))
+except Exception as _e:
+    print("genre load fail:", _GF, type(_e).__name__)
+    GENRE = {}
+
+def code_of(b):
+    g = GENRE.get(b or "")
+    if not g:
+        return None
+    fmt = (g + [None] * 5)[4]
+    if fmt == "webtoon":
+        return "w"
+    if fmt == "bom":
+        return "m"
+    if fmt in ("epub", "pdf"):
+        return "e"
+    return None
+
+print("genre", len(GENRE))
+
 A2_SET = ARCH2.get("set") or {}
 A2_UNIT = ARCH2.get("unit") or {}
 A2_MX = ARCH2.get("mx") or {}
@@ -570,6 +603,9 @@ for s_ in secs:
             if got:
                 it_["f7"] = 1
                 f7_hit += 1
+        _cd = code_of(it_.get("b"))
+        if _cd:
+            it_["cd"] = _cd
         _fam = famof(it_)
         _tn_ = norm(it_["t"])
         for kd in ("소장", "대여"):
@@ -584,7 +620,7 @@ for s_ in secs:
                 cand = _set_r if _u == "set" else _unit_r
                 if not cand:
                     continue
-                if it_["a"] and cand["a"] != norm(it_["a"]):
+                if not amatch(cand["a"], norm(it_["a"])):
                     continue
                 nc_ = cand
                 it_["plt"] = _u
@@ -1249,8 +1285,13 @@ function chips(it, sec) {
   if (it.f && it.f.length) {
     it.f.forEach(c => out.push([META.cz[c] || c, c === sec.code ? "own" : "alt",
       c === sec.code ? "本书在本分类的售卖形式" : "该书另有" + (META.cz[c] || c) + "版"]));
-  } else if (sec.code) {
-    out.push([META.cz[sec.code] || sec.code, "own", "本书在本分类的售卖形式"]);
+  } else if (it.cd || sec.code) {
+    const _c2 = it.cd || sec.code;
+    out.push([META.cz[_c2] || _c2,
+      (it.cd && META.cz[sec.code] && it.cd !== sec.code) ? "alt" : "own",
+      (it.cd && sec.code && it.cd !== sec.code)
+        ? "官网分类为" + (META.cz[_c2] || _c2) + "，本分区收录的是该书另一条目"
+        : "本书在本分类的售卖形式"]);
   }
   return out.map(c => '<span class="chip ' + c[1] + '" title="' + esc(c[2]) + '">' + esc(c[0]) + "</span>").join("");
 }
@@ -1787,7 +1828,11 @@ function openLb(k) {
   document.getElementById("lbz").textContent = it.z || "";
   document.getElementById("lba").textContent = it.a || "";
   const metaBits = [];
-  if (h.sec && h.sec.kor) metaBits.push(h.sec.kor);
+  const _cd = it.cd || (h.sec && h.sec.code) || "";
+  if (_cd && META.cz[_cd]) metaBits.push(META.cz[_cd]);
+  else if (h.sec && h.sec.kor) metaBits.push(h.sec.kor);
+  if (it.cd && h.sec && META.cz[h.sec.code] && it.cd !== h.sec.code)
+    metaBits.push("本分区：" + META.cz[h.sec.code]);
   if (it.r) metaBits.push("★ " + it.r);
   document.getElementById("lbm").textContent = metaBits.join(" · ");
   const rows = [];
