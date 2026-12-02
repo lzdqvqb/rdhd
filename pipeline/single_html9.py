@@ -587,6 +587,40 @@ for _key in TEXT_KEYS:
         _swapped += 1
     _s["items"] = _keep
 print("cpair2_swapped", _swapped, "cpair2_moved", _moved)
+
+# ---- 文字类分区里实为网漫的条目：迁到 网漫 / BL 网漫（目标已有同书则只从原分区移除）----
+_wmoved = _wdropped = 0
+_PIC_ALL = ("comic", "webtoon", "blcomic", "blwebtoon")
+_pic_have = set()
+for _pk in _PIC_ALL:
+    for _x in ((_secmap.get(_pk) or {}).get("items") or []):
+        _pic_have.add(_x.get("b") or "")
+for _key in TEXT_KEYS:
+    _s = _secmap.get(_key)
+    if not _s:
+        continue
+    _tgt = _secmap.get("blwebtoon" if _key in _BL_TXT else "webtoon")
+    if _tgt is None:
+        continue
+    _titems = _tgt.setdefault("items", [])
+    _keep = []
+    for _it in (_s.get("items") or []):
+        _b = _it.get("b") or ""
+        _cdx = _it.get("cd") or code_of(_b) or ""
+        if _cdx != "w" or not _b:
+            _keep.append(_it)
+            continue
+        if _b in _pic_have:
+            _wdropped += 1
+            continue
+        _mv = dict(_it)
+        _mv["cd"] = "w"
+        _titems.append(_mv)
+        _pic_have.add(_b)
+        _wmoved += 1
+    _s["items"] = _keep
+print("webtoon_moved", _wmoved, "webtoon_dropped", _wdropped)
+
 for _s in secs:
     _s["n"] = len(_s.get("items") or [])
 
