@@ -217,16 +217,6 @@ if os.path.exists(EVF):
     if fan_e is not None:
         fan_e["n"] = len(fan_e["items"])
 
-# 限时 0 元租赁 / 限时折扣活动：这两类分区里的书都是电子书
-_ev_like = 0
-for _s in secs:
-    if _s.get("gk") not in ("line", "ev"):
-        continue
-    for _it in _s.get("items") or []:
-        _it["cd"] = "e"
-        _it.pop("f", None)
-        _ev_like += 1
-print("ebook_only", _ev_like)
 
 # ---- 活动新书中文译名（trans_ev.json: b_id -> 中文名）----
 TREV = _pick("trans_ev.json", os.path.join(os.path.dirname(os.path.abspath(__file__)), "trans_ev.json"))
@@ -968,7 +958,7 @@ section.sc{margin-bottom:clamp(22px,2.8vw,34px);scroll-margin-top:calc(var(--hh,
 .lgb:hover{color:var(--txt);border-color:var(--line)}
 .lgp{position:absolute;right:0;top:calc(100% + 7px);z-index:7;width:min(404px,92vw);
   background:var(--card);border:1px solid var(--line2);border-radius:13px;
-  box-shadow:0 12px 34px rgba(0,0,0,.26);padding:12px 13px;
+  box-shadow:0 12px 34px rgba(0,0,0,.26);padding:12px 13px;max-height:72vh;overflow:auto;
   display:block;font-size:12px;color:var(--txt2)}
 .lgp[hidden]{display:none}
 .lgp b{display:block;margin:2px 0 4px;font-size:11px;color:var(--dim);font-weight:700;letter-spacing:.02em}
@@ -1360,10 +1350,7 @@ function chips(it, sec) {
         (useCur ? "。当前折扣已不低于这个折扣" : "。与当前折扣无关，仅供参考")]);
     });
   }
-  if (it.f && it.f.length) {
-    it.f.forEach(c => out.push([META.cz[c] || c, c === sec.code ? "own" : "alt",
-      c === sec.code ? "本书在本分类的售卖形式" : "该书另有" + (META.cz[c] || c) + "版"]));
-  } else if (it.cd || sec.code) {
+  if (it.cd || sec.code) {
     const _c2 = it.cd || sec.code;
     const _nm = META.cz[_c2] || _c2;
     const _diff = !!(it.cd && META.cz[sec.code] && it.cd !== sec.code);
@@ -2101,8 +2088,13 @@ function buildScaleBar() {
           '<div class="lgr"><i class="chip lowd">租赁史低 30%</i><u>已知历史最低租赁价对应的折扣</u></div>' +
           '<div class="lgr"><i class="chip lowd">收藏史低 30%</i><u>已知历史最低收藏价对应的折扣</u></div>' +
           '<div class="lgr"><i class="chip lowd hit">租赁史低 30%</i><u>深绿＝当前价已经到或低于这个史低价</u></div>' +
+          '<b class="lgsub">售卖形式</b>' +
+          '<div class="lgr"><i class="chip own">电子书</i><u>该书在这个分区以电子书出售（标签以分区为单位，不是官网类型）</u></div>' +
+          '<div class="lgr"><i class="chip own">网漫</i><u>以网漫出售，按「话」计价：灯箱显示单话／全本</u></div>' +
+          '<div class="lgr"><i class="chip alt">漫画</i><u>灰色＝该书在这个分区的售卖形式与分区原分类不同，鼠标悬停可看具体说明</u></div>' +
           '<b class="lgsub">说明</b>' +
           '<u>史低标签由「显示设置 → 史低折扣」控制开关；点击封面显示具体金额与来源（活动档案／历届活动记录）</u>' +
+          '<u>限时 0 元租赁与限时折扣活动两个分区里的书一律按电子书标注</u>' +
         "</div></div></div>";
 
   function repaint() {
