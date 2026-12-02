@@ -382,6 +382,13 @@ if os.path.exists(NCF):
             slot.update({"p": r_["price"], "ev": r_["ev"], "dp": r_.get("dp"),
                          "bg": bg_, "a": norm(r_["a"]), "k": kind_})
 
+_rf = _pick("rentfree.json", os.path.join(_HERE, "rentfree.json"))
+try:
+    RENTF = json.load(open(_rf, encoding="utf-8"))
+except Exception as _e:
+    print("rentfree load fail:", _rf, type(_e).__name__)
+    RENTF = {}
+print("rent_hit", len(RENTF))
 NC3F = _pick("nc3.json", os.path.join(os.path.dirname(os.path.abspath(__file__)), "nc3.json"))
 NC3 = {}
 if os.path.exists(NC3F):
@@ -994,6 +1001,7 @@ body.nogo .acts .go{display:none}
 <script>
 const SECTIONS = __DATA__;
 const META = __META__;
+const RENTF = __RENTF__;
 const PAGE = innerWidth <= 700 ? 24 : (innerWidth <= 1100 ? 40 : 48), STEP = 144;
 const SCALES = [[96, "紧凑", 10.8], [124, "标准", 12.4], [156, "大", 13.8], [196, "特大", 15.4]];
 
@@ -1632,19 +1640,39 @@ function openLb(k) {
   const rows = [];
   if (it.rt != null) {
     const free = it.rt === 0;
+    const multi = (it.n || 0) > 1;
+    const rf = (typeof RENTF === "object" && RENTF && RENTF[it.t]) || null;
+    const paidRent = !!(rf && rf.mnp > 0);
     const rdsc = (it.rtp || 0) > it.rt ? Math.round((1 - it.rt / it.rtp) * 1000) / 10 : 0;
-    const price = free ? '<span class="free">免费</span>' :
-      '<b>' + won(it.rt) + "</b>" +
-      ((it.rtp || 0) > it.rt ? ' <s>' + won(it.rtp) + '</s> <i class="nw">-' + rdsc + "%</i>" : "");
-    rows.push('<span class="k">租赁</span><div class="r"><i>单卷</i>' + price +
-      (it.rd ? ' <i style="min-width:auto">' + it.rd + "日</i>" : "") + "</div>");
-    if ((it.n || 0) > 1) {
-      if (free) {
-        rows.push('<span class="k"></span><div class="r" style="color:var(--dim)"><i>注</i>免费仅限部分卷，具体卷数以官网为准</div>');
+    const days = it.rd ? it.rd + "日" : "";
+    let unit;
+    if (free) {
+      unit = '<span class="free">' + (multi ? "部分免费" : "免费") + "</span>" +
+             (multi && days ? ' <i style="min-width:auto">' + days + "</i>" : "");
+      if (multi && paidRent) unit += ' <i class="nw" style="color:#1f7a4d">部分免费中</i>';
+    } else {
+      unit = '<b>' + won(it.rt) + "</b>" +
+        ((it.rtp || 0) > it.rt ? ' <s>' + won(it.rtp) + '</s> <i class="nw">-' + rdsc + "%</i>" : "") +
+        (days ? ' <i style="min-width:auto">' + days + "</i>" : "");
+    }
+    rows.push('<span class="k">租赁</span><div class="r"><i>单卷</i>' + unit + "</div>");
+    if (multi) {
+      if (!free) {
+        rows.push('<span class="k"></span><div class="r"><i>全卷</i><b>' + won(it.rt) + "</b>" +
+          ((it.rtp || 0) > it.rt ? ' <s>' + won(it.rtp) + '</s> <i class="nw">-' + rdsc + "%</i>" : "") +
+          ' <span style="color:var(--dim)">每卷 · ' + it.n + " 卷" + (days ? " · " + days : "") + "</span></div>");
+      } else if (paidRent) {
+        const bc = rf.bc || it.n;
+        const unitP = rf.mnp;
+        const regP = (rf.rp && rf.rp > 0 && bc > 0) ? Math.round(rf.rp / bc) : 0;
+        rows.push('<span class="k"></span><div class="r"><i>全卷</i><b>' + won(unitP) + "</b>" +
+          (regP > unitP ? ' <s>' + won(regP) + '</s> <i class="nw">-' + (Math.round((1 - unitP / regP) * 1000) / 10) + "%</i>" : "") +
+          ' <span style="color:var(--dim)">每卷 · ' + bc + " 卷</span>" +
+          ' <i class="nw" style="color:var(--dim)">期限以官网为准</i></div>');
+      } else if (rf) {
+        rows.push('<span class="k"></span><div class="r" style="color:var(--dim)"><i>全卷</i>仅部分免费，不提供付费租赁</div>');
       } else {
-        rows.push('<span class="k"></span><div class="r"><i>全卷</i>' +
-          '<span style="color:var(--dim)">권당 ' + won(it.rt) + "</span>" +
-          ' <i class="nw">（' + it.n + " 卷）</i></div>");
+        rows.push('<span class="k"></span><div class="r" style="color:var(--dim)"><i>注</i>免费仅限部分卷，具体卷数以官网为准</div>');
       }
     }
   }
@@ -2104,7 +2132,7 @@ if (store.pos && (store.pos.k || store.pos.y > 0)) {
 </html>
 """
 
-out = TPL.replace("__DATA__", DATA).replace("__META__", META).replace("__BUILD_STAMP__", STAMP)
+out = TPL.replace("__DATA__", DATA).replace("__RENTF__", json.dumps(RENTF, ensure_ascii=False, separators=(",", ":"))).replace("__META__", META).replace("__BUILD_STAMP__", STAMP)
 os.makedirs(os.path.dirname(OUT), exist_ok=True)
 open(OUT, "w", encoding="utf-8").write(out)
 print("saved", OUT, round(os.path.getsize(OUT) / 1048576, 2), "MB")
