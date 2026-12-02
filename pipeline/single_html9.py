@@ -737,6 +737,7 @@ section.sc{margin-bottom:clamp(22px,2.8vw,34px);scroll-margin-top:calc(var(--hh,
 .chip.line{background:var(--line-c);border-color:transparent;color:#fff;font-weight:600}
 .chip.off{background:#c0392b;border-color:transparent;color:#fff;font-weight:700}
 .chip.ev{background:#6a4bb8;border-color:transparent;color:#fff;font-weight:600}
+.chip.lowd.hit{background:#1f7a4d;border-color:#166b41;color:#fff}
 .chip.lowd{background:#e8f4ee;border-color:#b6ddc8;color:#1f7a4d;font-weight:700}
 .lgw{position:relative;margin-left:auto}
 .lgb{border:1px solid var(--line2);background:var(--card);color:var(--txt2);border-radius:999px;
@@ -998,7 +999,7 @@ const OLD_FAV = "ridi_fav_v2", OLD_POS = "ridi_pos_v2";
 
 const state = {
   sel: new Set(SECTIONS.map(s => s.key)), q: "", cap: {}, fav: {}, favOnly: false, hideGo: false, expName: "",
-  scale: 1, tocClosed: false, pick: new Set(), hideZh: false, fg: "", shownMain: 0, sort: "def", scope: "all", showLow: false
+  scale: 1, tocClosed: false, pick: new Set(), hideZh: false, fg: "", shownMain: 0, sort: "def", scope: "all", showLow: true
 };
 SECTIONS.forEach(s => state.cap[s.key] = PAGE);
 
@@ -1093,26 +1094,33 @@ function match(it, q) {
 
 function chips(it, sec) {
   const out = [];
-  if (sec.gk === "line") out.push(["0元租赁", "line", "来自限时 0 元租赁活动" + (it.big ? "；本书也收录于主线活动" : "")]);
+  const partFree = (it.rt === 0 && (it.n || 0) > 1);
+  const lineTxt = partFree ? "部分0元租赁" : "0元租赁";
+  const lineTip = partFree ? "官网免费租赁只覆盖部分卷（如第 1、2 卷），并非全部"
+    : "整本可 0 元租赁";
+  if (sec.gk === "line") out.push([lineTxt, "line", lineTip + (it.big ? "；本书也收录于主线活动" : "")]);
   else if (sec.gk === "ev") out.push(["活动书", "ev", "来自限时折扣活动" + (it.ln ? "；本书也在限时 0 元租赁里" : "")]);
-  else if (it.ln) out.push(["0元租赁", "line", "本书也出现在限时 0 元租赁活动页"]);
+  else if (it.ln || it.rt === 0) out.push([lineTxt, "line", lineTip + "；本书也出现在限时 0 元租赁活动页"]);
   if (it.dp > 0) out.push(["-" + (Math.round(it.dp * 10) / 10) + "%", "off",
     "官网现价 " + won(it.p) + (it.rp ? "（原价 " + won(it.rp) + "）" : "") + " · 抓取时折扣，以官网为准"]);
-  const lows = [];
-  if (it.pl) lows.push([it.plk === "대여" ? "租赁" : "收藏", it.pl, it.pld || it.plp || 0, (it.ple || "") + " 活动档案"]);
-  if (it.hp) lows.push([it.hk === "대여" ? "租赁" : "收藏", it.hp, it.hd || it.hdp || 0,
-    "历届活动" + (it.hc ? " " + it.hc + " 次" : "")]);
-  const lbest = {};
-  lows.forEach(x => { if (!lbest[x[0]] || x[1] < lbest[x[0]][1]) lbest[x[0]] = x; });
-  ["租赁", "收藏"].forEach(kd => {
-    const b = lbest[kd];
-    if (!b) return;
-    out.push([kd + "史低 " + (b[2] > 0 ? b[2] + "%" : won(b[1])), "lowd",
-      "已知历史最低" + kd + "价 " + won(b[1]) + "（" + b[3] + "）" +
-      (b[2] > 0 ? "，折扣 " + b[2] + "%" : "，官网当时未标折扣率") + "。与现价无关，仅供参考"]);
-  });
-  if (it.rt === 0 && (it.n || 0) > 1) out.push(["部分卷免费", "line",
-    "官网免费租赁只覆盖部分卷（如第 1、2 卷），具体以官网为准"]);
+  if (state.showLow) {
+    const lows = [];
+    if (it.pl) lows.push([it.plk === "대여" ? "租赁" : "收藏", it.pl, it.pld || it.plp || 0, (it.ple || "") + " 活动档案"]);
+    if (it.hp) lows.push([it.hk === "대여" ? "租赁" : "收藏", it.hp, it.hd || it.hdp || 0,
+      "历届活动" + (it.hc ? " " + it.hc + " 次" : "")]);
+    const lbest = {};
+    lows.forEach(x => { if (!lbest[x[0]] || x[1] < lbest[x[0]][1]) lbest[x[0]] = x; });
+    ["租赁", "收藏"].forEach(kd => {
+      const b = lbest[kd];
+      if (!b) return;
+      const cur = kd === "租赁" ? it.rt : it.p;
+      const now = (cur != null && cur > 0 && cur <= b[1]);
+      out.push([kd + "史低 " + (b[2] > 0 ? b[2] + "%" : won(b[1])), now ? "lowd hit" : "lowd",
+        "已知历史最低" + kd + "价 " + won(b[1]) + "（" + b[3] + "）" +
+        (b[2] > 0 ? "，折扣 " + b[2] + "%" : "，官网当时未标折扣率") +
+        (now ? "。当前价已到或低于这个价" : "。与现价无关，仅供参考")]);
+    });
+  }
   if (it.f && it.f.length) {
     it.f.forEach(c => out.push([META.cz[c] || c, c === sec.code ? "own" : "alt",
       c === sec.code ? "本书在本分类的售卖形式" : "该书另有" + (META.cz[c] || c) + "版"]));
@@ -1134,18 +1142,6 @@ function priceHtml(it) {
     const d = (it.rtd || 0) > 0;
     bits.push('<span class="pb' + (d ? " off" : "") + '">' + (free ? '租赁 <span class="free">免费</span>' : "租赁 " + won(it.rt) + (d ? " -" + it.rtd + "%" : "")) +
       (it.rd ? " · " + it.rd + "天" : "") + "</span>");
-  }
-  if (state.showLow && !it.pl && !it.hs && it.hp && it.p && it.hp <= it.p) {
-    bits.push('<span class="pb low" title="novel-calendar 记录的历届活动价">历届最低 ' + won(it.hp) + "</span>");
-  }
-  if (state.showLow && it.pl) {
-    const cur = it.plk === "대여" ? (it.rt == null ? null : it.rt) : (it.p == null ? null : it.p);
-    const kind = (it.plk === "대여" ? "租赁" : "收藏");
-    const paid = (cur != null && cur > 0);
-    const hit = (paid && cur < it.pl);
-    const tip = "档案最低" + kind + "价 " + won(it.pl) + "（" + (it.ple || "") + " 活动期）";
-    bits.push('<span class="pb low' + (hit ? " hit" : "") + '" title="' + tip + '">' +
-      (hit ? kind + "新低 " + won(cur) : kind + "史低 " + won(it.pl)) + "</span>");
   }
   if (!bits.length && (it.n || 0) > 1 && it.stot != null) {
     bits.push('<span class="pb">全卷 ' + won(it.stot) + "</span>");
@@ -1757,21 +1753,21 @@ function buildScaleBar() {
         '<div class="tgrid">' +
           '<div class="tf"><span>封面大小</span>' + seg("scales", SCALES.map((s2, i) => [String(i), s2[1]]), String(state.scale), "i") + "</div>" +
           '<div class="tf"><span>中文译名</span>' + seg("zhseg", [["0", "显示"], ["1", "隐藏"]], state.hideZh ? "1" : "0", "h") + "</div>" +
-          '<div class="tf"><span>史低价</span>' + seg("lowseg", [["0", "隐藏"], ["1", "显示"]], state.showLow ? "1" : "0", "l") + "</div>" +
+          '<div class="tf"><span>史低折扣</span>' + seg("lowseg", [["0", "隐藏"], ["1", "显示"]], state.showLow ? "1" : "0", "l") + "</div>" +
           '<div class="tf"><span>官网按钮</span>' + seg("goseg", [["0", "显示"], ["1", "隐藏"]], state.hideGo ? "1" : "0", "g") + "</div>" +
         "</div></details>" +
       '<div class="lgw"><button class="lgb" id="lgb" aria-expanded="false">标签说明</button>' +
         '<div class="lgp" id="lgp" hidden>' +
           '<b>封面上的标签</b>' +
-          '<i class="chip line">0元租赁</i><u>来自「限时 0 元租赁」活动</u>' +
+          '<i class="chip line">0元租赁</i><u>整本可免费租赁</u>' +
+          '<i class="chip line">部分0元租赁</i><u>只有部分卷可免费租赁（如第 1、2 卷），其余卷正常收费</u>' +
           '<i class="chip ev">活动书</i><u>来自「限时折扣活动」</u>' +
           '<i class="chip off">-30%</i><u>当前的折扣比例</u>' +
-          '<i class="chip lowd">租赁史低 30%</i><u>已知历史最低租赁价对应的折扣，不一定等同于现价</u>' +
-          '<i class="chip lowd">收藏史低 30%</i><u>已知历史最低收藏价对应的折扣，同上</u>' +
-          '<b>价格行</b>' +
-          '<i class="pb low hit">新低 ₩x</i><u>现价低于已知历史最低价</u>' +
-          '<i class="pb low">史低 ₩x</i><u>现价正好等于已知历史最低价</u>' +
-          '<i class="pb low">历届最低 ₩x</i><u>novel-calendar 记录的活动价（灰色，仅作参考）</u>' +
+          '<i class="chip lowd">租赁史低 30%</i><u>已知历史最低租赁价对应的折扣</u>' +
+          '<i class="chip lowd">收藏史低 30%</i><u>已知历史最低收藏价对应的折扣</u>' +
+          '<i class="chip lowd hit">租赁史低 30%</i><u>深绿＝当前价已经到或低于这个史低价</u>' +
+          '<b>说明</b>' +
+          '<u>史低标签由「显示设置 → 史低折扣」控制开关；灯箱里另外列出具体金额与来源（活动档案／历届活动记录）</u>' +
         "</div></div></div>";
 
   function repaint() {
