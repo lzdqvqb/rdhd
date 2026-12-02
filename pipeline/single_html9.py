@@ -893,7 +893,12 @@ footer b{color:var(--txt2)}
 @media (max-width:700px){ .toolbar .lab.sz,.toolbar .lab.st,.toolbar .lab.dl{display:none}
  .toolbar{gap:7px;row-gap:7px;padding:8px clamp(9px,2.4vw,12px);margin:0 0 10px}
  .toolbar .seg button{padding:6px 9px;font-size:12px}
- .toolbar .tg{flex-wrap:wrap;row-gap:4px} .toolbar .wname{flex:1 1 100%} .expname{width:100%;flex:1} .toolbar .lab{font-size:11.5px} #favview .toolbar .lab:last-of-type{display:none} }
+ #boot{position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;align-items:center;
+  justify-content:center;gap:10px;background:#fbf8f3;color:#4a4137}
+#boot .bt{font-size:15px;font-weight:700;letter-spacing:.3px}
+#boot .bs{font-size:12.5px;color:#9a8f80}
+#boot.gone{opacity:0;pointer-events:none;transition:opacity .25s}
+.toolbar .tg{flex-wrap:wrap;row-gap:4px} .toolbar .wname{flex:1 1 100%} .expname{width:100%;flex:1} .toolbar .lab{font-size:11.5px} #favview .toolbar .lab:last-of-type{display:none} }
 /* v5 */
 .ren{border:0;background:none;color:var(--dim2);font-size:12px;cursor:pointer;padding:0 0 0 6px;vertical-align:1px}
 .ren:hover{color:var(--acc)}
@@ -929,6 +934,7 @@ body.nogo .acts .go{display:none}
 </style>
 </head>
 <body>
+<div id="boot"><div class="bt">RIDI 2026 年度大降价 · 全分类作品图录</div><div class="bs">载入中…</div></div>
 <header>
   <div class="hbar">
     <button class="icobtn" id="tocToggle" title="展开/收起目录">☰ 目录</button>
@@ -1002,7 +1008,7 @@ body.nogo .acts .go{display:none}
 const SECTIONS = __DATA__;
 const META = __META__;
 const RENTF = __RENTF__;
-const PAGE = innerWidth <= 700 ? 24 : (innerWidth <= 1100 ? 40 : 48), STEP = 144;
+const PAGE = innerWidth <= 700 ? 12 : (innerWidth <= 1100 ? 20 : 24), STEP = 144;
 const SCALES = [[96, "紧凑", 10.8], [124, "标准", 12.4], [156, "大", 13.8], [196, "特大", 15.4]];
 
 const LS = "ridi.v3";
@@ -1116,20 +1122,23 @@ function chips(it, sec) {
     "官网现价 " + won(it.p) + (it.rp ? "（原价 " + won(it.rp) + "）" : "") + " · 抓取时折扣，以官网为准"]);
   if (state.showLow) {
     const lows = [];
-    if (it.pl) lows.push([it.plk === "대여" ? "租赁" : "收藏", it.pl, it.pld || it.plp || 0, (it.ple || "") + " 活动档案"]);
+    if (it.pl) lows.push([it.plk === "대여" ? "租赁" : "收藏", it.pl, it.pld || it.plp || 0, (it.ple || "") + " 活动档案", "pl"]);
     if (it.hp) lows.push([it.hk === "대여" ? "租赁" : "收藏", it.hp, it.hd || it.hdp || 0,
-      "历届活动" + (it.hc ? " " + it.hc + " 次" : "")]);
+      "历届活动" + (it.hc ? " " + it.hc + " 次" : ""), "hp"]);
     const lbest = {};
     lows.forEach(x => { if (!lbest[x[0]] || x[1] < lbest[x[0]][1]) lbest[x[0]] = x; });
     ["租赁", "收藏"].forEach(kd => {
       const b = lbest[kd];
       if (!b) return;
       const cur = kd === "租赁" ? it.rt : it.p;
-      const now = (cur != null && cur > 0 && cur <= b[1]);
+      const same = lows.filter(x => x[0] === kd && x[4] === "pl").map(x => x[1]);
+      const base = same.length ? Math.min.apply(null, same) : null;
+      const now = base != null && cur != null && cur > 0 && cur <= base;
       out.push([kd + "史低 " + (b[2] > 0 ? b[2] + "%" : won(b[1])), now ? "lowd hit" : "lowd",
         "已知历史最低" + kd + "价 " + won(b[1]) + "（" + b[3] + "）" +
         (b[2] > 0 ? "，折扣 " + b[2] + "%" : "，官网当时未标折扣率") +
-        (now ? "。当前价已到或低于这个价" : "。与现价无关，仅供参考")]);
+        (now ? "。当前价已到或低于这个价"
+             : (b[4] === "hp" ? "。历届活动价可能为整套价，仅供参考" : "。与现价无关，仅供参考"))]);
     });
   }
   if (it.f && it.f.length) {
@@ -1188,17 +1197,53 @@ function card(it, sec, opts) {
 const mainEl = document.getElementById("main");
 const titleOf = sec => sec.mid ? sec.mid + " · " + sec.name : sec.name;
 
-function sectionHtml(sec, list) {
+const LAZY = {}, LAZY_SEC = {};
+function gridHtml(sec, list) {
   const cap = state.cap[sec.key] || PAGE, slice = list.slice(0, cap);
+  let h = '<div class="grid">' + slice.map(it => card(it, sec)).join("") + "</div>";
+  if (list.length > cap) h += '<button class="more" data-k="' + sec.key + '">显示更多（还有 ' + (list.length - cap) + " 册）</button>";
+  return h;
+}
+function sectionHtml(sec, list, lazy) {
   const ev = (sec.eid ? '<span class="ev"><a href="https://ridibooks.com/event/' + sec.eid +
     '" target="_blank" rel="noopener">活动页</a></span>' : "") +
     (sec.end ? '<span class="endtag">活动已结束</span>' : "");
-  let h = '<section class="sc" id="sec-' + sec.key + '"><div class="sh"><h2>' + esc(titleOf(sec)) +
-    '</h2><span class="gr">' + esc(sec.kor) + "</span>" + ev + '<span class="cnt">' + list.length + " 册</span></div>" +
-    '<div class="grid">' + slice.map(it => card(it, sec)).join("") + "</div>";
-  if (list.length > cap) h += '<button class="more" data-k="' + sec.key + '">显示更多（还有 ' + (list.length - cap) + " 册）</button>";
+  let h = '<section class="sc" id="sec-' + sec.key + '"' + (lazy ? ' data-lazy="1"' : "") +
+    '><div class="sh"><h2>' + esc(titleOf(sec)) +
+    '</h2><span class="gr">' + esc(sec.kor) + "</span>" + ev + '<span class="cnt">' + list.length + " 册</span></div>";
+  if (lazy) {
+    LAZY[sec.key] = list; LAZY_SEC[sec.key] = sec;
+    h += '<div class="grid pend"></div>';
+  } else {
+    h += gridHtml(sec, list);
+  }
   if (!list.length) h += '<div class="empty">没有匹配的作品</div>';
   return h + "</section>";
+}
+let LAZYOBS = null;
+function fillLazy(sec) {
+  if (!sec) return;
+  const el = document.getElementById("sec-" + sec.key);
+  if (!el || el.dataset.lazy !== "1") return;
+  el.dataset.lazy = "0";
+  const pend = el.querySelector(".grid.pend");
+  const list = LAZY[sec.key] || [];
+  if (pend) pend.outerHTML = gridHtml(sec, list);
+}
+function hookLazy() {
+  const els = [].slice.call(mainEl.querySelectorAll('section[data-lazy="1"]'));
+  if (!els.length) return;
+  if (!("IntersectionObserver" in window)) { els.forEach(el => fillLazy(LAZY_SEC[el.id.slice(4)])); return; }
+  if (LAZYOBS) LAZYOBS.disconnect();
+  LAZYOBS = new IntersectionObserver(es => {
+    es.forEach(e => {
+      if (!e.isIntersecting) return;
+      const k = e.target.id.slice(4);
+      LAZYOBS.unobserve(e.target);
+      fillLazy(LAZY_SEC[k]);
+    });
+  }, { rootMargin: "800px 0px" });
+  els.forEach(el => LAZYOBS.observe(el));
 }
 
 function favItems() {
@@ -1387,7 +1432,7 @@ function applyScope(list) {
 }
 
 function paintMain(q) {
-  let html = "", shown = 0;
+  let html = "", shown = 0, inlineN = 0;
   {
     let lastG = "", headDone = {};
     for (const sec of SECTIONS) {
@@ -1404,7 +1449,9 @@ function paintMain(q) {
           "</div>";
         lastG = sec.g;
       }
-      html += sectionHtml(sec, list);
+      const lazy = !q && inlineN >= 2 && list.length > 30;
+      if (!lazy) inlineN += 1;
+      html += sectionHtml(sec, list, lazy);
       shown += list.length;
     }
     if (lastG) html += "</div>";
@@ -1412,6 +1459,7 @@ function paintMain(q) {
   }
   mainEl.innerHTML = html;
   state.shownMain = shown;
+  hookLazy();
   refreshGtog();
 }
 
@@ -2092,6 +2140,7 @@ document.addEventListener("click", function (e) {
 applyScale();
 applyTitle();
 if (state.hideZh) document.body.classList.add("nozh");
+{ const bb = document.getElementById("boot"); if (bb) { bb.classList.add("gone"); setTimeout(() => bb.remove(), 300); } }
 if (state.hideGo) document.body.classList.add("nogo");
 if (state.tocClosed) document.body.classList.add("toc-closed");
 document.getElementById("q").value = state.q;
