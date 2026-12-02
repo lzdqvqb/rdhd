@@ -743,13 +743,16 @@ section.sc{margin-bottom:clamp(22px,2.8vw,34px);scroll-margin-top:calc(var(--hh,
 .lgb{border:1px solid var(--line2);background:var(--card);color:var(--txt2);border-radius:999px;
   padding:4px 11px;font-size:12px;cursor:pointer;font-family:inherit}
 .lgb:hover{color:var(--txt);border-color:var(--line)}
-.lgp{position:absolute;right:0;top:calc(100% + 7px);z-index:7;width:min(350px,88vw);
+.lgp{position:absolute;right:0;top:calc(100% + 7px);z-index:7;width:min(404px,92vw);
   background:var(--card);border:1px solid var(--line2);border-radius:13px;
   box-shadow:0 12px 34px rgba(0,0,0,.26);padding:12px 13px;
-  display:grid;grid-template-columns:auto 1fr;gap:7px 9px;align-items:center;font-size:12px;color:var(--txt2)}
+  display:block;font-size:12px;color:var(--txt2)}
 .lgp[hidden]{display:none}
-.lgp b{grid-column:1/-1;font-size:11px;color:var(--dim);font-weight:700;letter-spacing:.02em}
-.lgp .chip{position:static;font-size:10px}
+.lgp b{display:block;margin:2px 0 4px;font-size:11px;color:var(--dim);font-weight:700;letter-spacing:.02em}
+.lgp .lgr{display:flex;align-items:flex-start;gap:9px;margin:7px 0}
+.lgp .lgr .chip{position:static;flex:0 0 auto;font-size:10px;white-space:nowrap}
+.lgp .lgr u{flex:1 1 auto;min-width:0}
+.lgp .lgsub{margin:12px 0 2px}
 .lgp u{text-decoration:none;line-height:1.5}
 .lgp .note{grid-column:1/-1;color:var(--dim);font-size:11px;line-height:1.6;
   border-top:1px solid var(--line);padding-top:8px;margin-top:3px}
@@ -1044,7 +1047,7 @@ if (store.pos) {
   if (store.ui && store.ui.sort) state.sort = store.ui.sort;
   if (store.ui && typeof store.ui.scope === "string") state.scope = store.ui.scope;
   else if (store.ui && store.ui.dl === true) state.scope = "dl";
-  if (store.ui && typeof store.ui.showLow === "boolean") state.showLow = store.ui.showLow;
+  if (store.ui && store.ui.sv === 2 && typeof store.ui.showLow === "boolean") state.showLow = store.ui.showLow;
 }
 
 let saveT = 0;
@@ -1067,7 +1070,7 @@ function saveNow() {
   store.ui.expName = state.expName || "";
   store.ui.sort = state.sort;
   store.ui.scope = state.scope;
-  store.ui.showLow = state.showLow;
+  store.ui.showLow = state.showLow; store.ui.sv = 2;
     store.pos = { y: Math.round(window.scrollY), k: state.favOnly ? "" : firstVisibleKey(),
                   q: state.q, sel: [...state.sel], cap: state.cap,
                   scale: state.scale, tocClosed: state.tocClosed, hideZh: state.hideZh, v: 5 };
@@ -1629,8 +1632,10 @@ function openLb(k) {
   const rows = [];
   if (it.rt != null) {
     const free = it.rt === 0;
+    const rdsc = (it.rtp || 0) > it.rt ? Math.round((1 - it.rt / it.rtp) * 1000) / 10 : 0;
     const price = free ? '<span class="free">免费</span>' :
-      '<b>' + won(it.rt) + "</b>" + ((it.rtp || 0) > it.rt ? ' <s>' + won(it.rtp) + "</s>" : "");
+      '<b>' + won(it.rt) + "</b>" +
+      ((it.rtp || 0) > it.rt ? ' <s>' + won(it.rtp) + '</s> <i class="nw">-' + rdsc + "%</i>" : "");
     rows.push('<span class="k">租赁</span><div class="r"><i>单卷</i>' + price +
       (it.rd ? ' <i style="min-width:auto">' + it.rd + "日</i>" : "") + "</div>");
     if ((it.n || 0) > 1) {
@@ -1648,7 +1653,7 @@ function openLb(k) {
     const lo = (it.smin != null ? it.smin : it.p), hi = (it.smax != null ? it.smax : it.p);
     const range = (lo && hi && lo !== hi) ? (won(lo) + " ~ " + won(hi)) : won(it.p);
     rows.push('<span class="k">收藏</span><div class="r"><i>单卷</i><b>' + range + "</b>" +
-      (d ? ' <i style="min-width:auto">-' + it.dp + "%</i>" : "") + "</div>");
+      (d ? ' <s>' + won(it.rp) + '</s> <i class="nw">-' + it.dp + "%</i>" : "") + "</div>");
     if ((it.n || 0) > 1 && it.stot != null) {
       const dd = (it.sreg && it.stot < it.sreg) ? Math.round((1 - it.stot / it.sreg) * 1000) / 10 : 0;
       rows.push('<span class="k"></span><div class="r"><i>全卷</i><b>' + won(it.stot) + "</b>" +
@@ -1759,15 +1764,15 @@ function buildScaleBar() {
       '<div class="lgw"><button class="lgb" id="lgb" aria-expanded="false">标签说明</button>' +
         '<div class="lgp" id="lgp" hidden>' +
           '<b>封面上的标签</b>' +
-          '<i class="chip line">0元租赁</i><u>整本可免费租赁</u>' +
-          '<i class="chip line">部分0元租赁</i><u>只有部分卷可免费租赁（如第 1、2 卷），其余卷正常收费</u>' +
-          '<i class="chip ev">活动书</i><u>来自「限时折扣活动」</u>' +
-          '<i class="chip off">-30%</i><u>当前的折扣比例</u>' +
-          '<i class="chip lowd">租赁史低 30%</i><u>已知历史最低租赁价对应的折扣</u>' +
-          '<i class="chip lowd">收藏史低 30%</i><u>已知历史最低收藏价对应的折扣</u>' +
-          '<i class="chip lowd hit">租赁史低 30%</i><u>深绿＝当前价已经到或低于这个史低价</u>' +
-          '<b>说明</b>' +
-          '<u>史低标签由「显示设置 → 史低折扣」控制开关；灯箱里另外列出具体金额与来源（活动档案／历届活动记录）</u>' +
+          '<div class="lgr"><i class="chip line">0元租赁</i><u>整本可免费租赁</u></div>' +
+          '<div class="lgr"><i class="chip line">部分0元租赁</i><u>只有部分卷可免费租赁（如第 1、2 卷），其余卷正常收费</u></div>' +
+          '<div class="lgr"><i class="chip ev">活动书</i><u>来自「限时折扣活动」</u></div>' +
+          '<div class="lgr"><i class="chip off">-30%</i><u>当前的折扣比例</u></div>' +
+          '<div class="lgr"><i class="chip lowd">租赁史低 30%</i><u>已知历史最低租赁价对应的折扣</u></div>' +
+          '<div class="lgr"><i class="chip lowd">收藏史低 30%</i><u>已知历史最低收藏价对应的折扣</u></div>' +
+          '<div class="lgr"><i class="chip lowd hit">租赁史低 30%</i><u>深绿＝当前价已经到或低于这个史低价</u></div>' +
+          '<b class="lgsub">说明</b>' +
+          '<u>史低标签由「显示设置 → 史低折扣」控制开关；点击封面显示具体金额与来源（活动档案／历届活动记录）</u>' +
         "</div></div></div>";
 
   function repaint() {
