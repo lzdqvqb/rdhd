@@ -1379,7 +1379,7 @@ function plCur(it) {
   if (!it.pl) return null;
   return it.plk === "대여" ? (it.rt == null ? null : it.rt) : (it.p == null ? null : it.p);
 }
-function isLow(it) { const c = plCur(it); return c != null && c > 0 && c < it.pl; }
+function isLow(it) { const c = plCur(it); return c != null && c > 0 && c <= it.pl; }
 function applyScope(list) {
   if (state.scope === "dl") return list.filter(isDisc);
   if (state.scope === "low") return list.filter(isLow);
@@ -1546,7 +1546,7 @@ document.getElementById("none").onclick = () => {
   apply(); saveLater();
 };
 document.getElementById("favrow").onclick = () => {
-  state.favOnly = !state.favOnly; state.pick.clear(); apply(false); saveLater();
+  state.favOnly = !state.favOnly; state.pick.clear(); apply(true); saveLater();
   scrollTo({ top: 0, behavior: "smooth" });
 };
 
