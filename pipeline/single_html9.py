@@ -296,6 +296,30 @@ ORDER = ["line_fan", "line_bl", "line_rom", "line_rof",
          "fan_e", "fan_s", "rom_e", "rom_s", "rofan_e", "rofan_s", "bl_e", "bl_s",
          "bk_kr", "bk_ot", "light",
          "comic", "webtoon", "blcomic", "blwebtoon"]
+# ---- 书号 -> 作品家族（novel / comic），用于把活动历史按作品类型分开 ----
+_FAM_OF = {}
+for _sc in secs:
+    _k = _sc.get("key") or ""
+    _fam = "comic" if _k in ("comic", "webtoon", "blcomic", "blwebtoon") else "novel"
+    for _it in _sc.get("items") or []:
+        _b = _it.get("b")
+        if _b and _k in ("comic", "webtoon", "blcomic", "blwebtoon", "fan_e", "fan_s", "rom_e",
+                         "rom_s", "rofan_e", "rofan_s", "bl_e", "bl_s", "light", "book"):
+            if _fam == "comic":
+                _FAM_OF[_b] = "comic"
+            elif _b not in _FAM_OF:
+                _FAM_OF[_b] = "novel"
+
+def famof(it):
+    return _FAM_OF.get(it.get("b") or "") or "novel"
+
+def unit_label(fam, unit):
+    if unit == "set":
+        return "整套"
+    return "每话" if fam == "comic" else "每卷"
+
+print("fam_map", len(_FAM_OF))
+
 # ---- 书名归一化（title_fix.json → titlenorm.json，去掉 1권/완전판/세트 等后缀）----
 TNF = _pick("titlenorm.json", os.path.join(os.path.dirname(os.path.abspath(__file__)), "titlenorm.json"))
 TN = json.load(open(TNF, encoding="utf-8")) if os.path.exists(TNF) else {}
@@ -397,6 +421,18 @@ EV_ZH = {"2025-12": "2025 메가 마크다운", "2026-02-100y": "8대 브랜드 
 EV_DATE = {"2025-12": "2025.12", "2026-02-100y": "2026.02", "2026-05": "2026.05",
            "2026-07": "2026.07", "2026-09": "2026.09", "2026-12": "2026.12"}
 
+ARCH2 = {}
+A2F = _pick("archive2.json", os.path.join(os.path.dirname(os.path.abspath(__file__)), "archive2.json"))
+try:
+    ARCH2 = json.load(open(A2F, encoding="utf-8"))
+except Exception as _e:
+    print("archive2 load fail:", A2F, type(_e).__name__)
+    ARCH2 = {}
+A2_SET = ARCH2.get("set") or {}
+A2_UNIT = ARCH2.get("unit") or {}
+A2_MX = ARCH2.get("mx") or {}
+print("archive2", len(A2_SET), len(A2_UNIT), len(A2_MX))
+
 NC = {}
 if os.path.exists(NCF):
     _nc = json.load(open(NCF, encoding="utf-8"))
@@ -434,6 +470,11 @@ if os.path.exists(NC3F):
             NC3[k_] = v_
     except Exception:
         NC3 = {}
+# 用 archive2 的「家族 + 种类」口径覆盖 NC3：值 = [dp, price, kind, 活动次数, ev, unit]
+NC3 = {}
+for _k, _v in A2_MX.items():
+    NC3[_k] = [_v.get("dp") or 0, _v.get("p"), _v.get("kind"), _v.get("c") or 0,
+               EV_DATE.get(_v.get("ev"), _v.get("ev")), _v.get("unit")]
 
 NORM_LOOSE = re.compile(r"개정판|완전판|외전|합본|특별판|무삭제|19금|\s|\[|\]|\(|\)|（|）|\||·|:|-")
 def _loose(x):
@@ -529,34 +570,61 @@ for s_ in secs:
             if got:
                 it_["f7"] = 1
                 f7_hit += 1
+        _fam = famof(it_)
+        _tn_ = norm(it_["t"])
         for kd in ("소장", "대여"):
-            nc_ = NC.get(norm(it_["t"]) + "#" + kd)
+            _kk = _tn_ + "#" + _fam + "#" + kd
+            _set_r = A2_SET.get(_kk)
+            _unit_r = A2_UNIT.get(_kk)
+            _multi = (it_.get("n") or 1) > 1
+            # 多卷作品优先比「整套」价，单卷作品优先比「单卷价」
+            _order = ("set", "unit") if (_multi and kd == "소장") else ("unit", "set")
+            nc_ = None
+            for _u in _order:
+                cand = _set_r if _u == "set" else _unit_r
+                if not cand:
+                    continue
+                if it_["a"] and cand["a"] != norm(it_["a"]):
+                    continue
+                nc_ = cand
+                it_["plt"] = _u
+                break
             if not nc_:
                 continue
-            if it_["a"] and nc_["a"] != norm(it_["a"]):
-                continue
             cur_ = it_.get("p") if kd == "소장" else it_.get("rt")
-            if cur_ is None:
-                continue
             it_["pl"] = nc_["p"]
             it_["plk"] = kd
+            it_["plu"] = unit_label(_fam, it_.get("plt") or "unit")
             it_["ple"] = EV_DATE.get(nc_["ev"], nc_["ev"])
             if nc_.get("dp"):
                 it_["pld"] = nc_["dp"]
             else:
-                _base = it_.get("rp") if kd == "소장" else it_.get("rtp")
+                _unit_ = it_.get("plt") or "unit"
+                _multi_ = (it_.get("n") or 1) > 1
+                if _unit_ == "set":
+                    _base = it_.get("xbp") or it_.get("stot") or it_.get("rp")
+                elif not _multi_ and _fam != "comic":
+                    _base = it_.get("p") or it_.get("xbp") or it_.get("rp")
+                else:
+                    _base = None      # 单话价 vs 整套原价，不可折算
                 if _base and _base > it_["pl"]:
-                    it_["plp"] = int(round(100.0 * (_base - it_["pl"]) / _base))
+                    _p_ = int(round(100.0 * (_base - it_["pl"]) / _base))
+                    if 0 < _p_ < 100:
+                        it_["plp"] = _p_
             low_hit += 1
             break
 hd_hit = 0
 if NC3:
     for s_ in secs:
         for it_ in s_["items"]:
-            v_ = NC3.get(norm(it_["t"]))
+            v_ = NC3.get(norm(it_["t"]) + "#" + famof(it_) + "#" + "소장")
+            if not v_:
+                v_ = NC3.get(norm(it_["t"]) + "#" + famof(it_) + "#" + "대여")
             if not v_:
                 continue
             _dp, _pr, _kd, _ct = v_[0], v_[1], v_[2], v_[3]
+            if len(v_) > 5 and v_[5]:
+                it_["hu"] = unit_label(famof(it_), v_[5])
             if _pr is None or _pr <= 0:
                 continue
             it_["hd"] = _dp
@@ -1156,9 +1224,10 @@ function chips(it, sec) {
     "官网现价 " + won(it.p) + (it.rp ? "（原价 " + won(it.rp) + "）" : "") + " · 抓取时折扣，以官网为准"]);
   if (state.showLow) {
     const lows = [];
-    if (it.pl) lows.push([it.plk === "대여" ? "租赁" : "收藏", it.pl, it.pld || it.plp || 0, (it.ple || "") + " 活动档案", "pl"]);
+    if (it.pl) lows.push([it.plk === "대여" ? "租赁" : "收藏", it.pl, it.pld || it.plp || 0,
+      (it.ple || "") + " 活动档案" + (it.plu ? " · " + it.plu : ""), "pl", it.plu || ""]);
     if (it.hp) lows.push([it.hk === "대여" ? "租赁" : "收藏", it.hp, it.hd || it.hdp || 0,
-      "历届活动" + (it.hc ? " " + it.hc + " 次" : ""), "hp"]);
+      "历届活动" + (it.hc ? " " + it.hc + " 次" : "") + (it.hu ? " · " + it.hu : ""), "hp", it.hu || ""]);
     const lbest = {};
     lows.forEach(x => { if (!lbest[x[0]] || x[1] < lbest[x[0]][1]) lbest[x[0]] = x; });
     const curRate = { "租赁": Math.max(it.rtd || 0, it.xrd || 0), "收藏": it.dp || 0 };
@@ -1169,7 +1238,8 @@ function chips(it, sec) {
       const ar = b ? (b[2] || 0) : 0;
       const useCur = cr > 0 && cr >= ar;
       const rate = useCur ? cr : ar;
-      const label = rate > 0 ? rate + "%" : won(b[1]);
+      const usuf = { "整套": "/套", "每卷": "/卷", "每话": "/话" }[b && b[5] || ""] || "";
+      const label = rate > 0 ? rate + "%" : won(b[1]) + usuf;
       out.push([kd + "史低 " + label, useCur ? "lowd hit" : "lowd",
         (useCur ? "当前" + kd + "折扣 " + cr + "%" : "已知历史最低" + kd + "折扣 " + ar + "%") +
         (b ? "；档案记录 " + won(b[1]) + (ar > 0 ? "（" + ar + "%）" : "") + " · " + b[3] : "") +
@@ -1796,7 +1866,7 @@ function openLb(k) {
   let pb = ['<div class="lpg">' + rows.join("") + "</div>"];
   const L2 = [];
   if (it.pl) L2.push([it.plk === "대여" ? "租赁" : "收藏", it.pl, it.pld || it.plp || 0,
-    (it.ple || "") + " 活动期", "活动档案"]);
+    (it.ple || "") + " 活动期", "活动档案" + (it.plu ? " · " + it.plu : "")]);
   if (it.hp) L2.push([it.hk === "대여" ? "租赁" : "收藏", it.hp, it.hd || it.hdp || 0,
     (it.hc ? it.hc + " 次活动" : "历届活动"), "历届活动记录"]);
   const B2 = {};
