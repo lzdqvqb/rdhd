@@ -262,6 +262,20 @@ ORDER = ["line_fan", "line_bl", "line_rom", "line_rof",
          "fan_e", "fan_s", "rom_e", "rom_s", "rofan_e", "rofan_s", "bl_e", "bl_s",
          "bk_kr", "bk_ot", "light",
          "comic", "webtoon", "blcomic", "blwebtoon"]
+# ---- 书名归一化（title_fix.json → titlenorm.json，去掉 1권/완전판/세트 等后缀）----
+TNF = _pick("titlenorm.json", os.path.join(os.path.dirname(os.path.abspath(__file__)), "titlenorm.json"))
+TN = json.load(open(TNF, encoding="utf-8")) if os.path.exists(TNF) else {}
+_tn = 0
+for _sc in secs:
+    for _it in _sc["items"]:
+        _t0 = _it.get("t") or ""
+        _t1 = TN.get(_t0)
+        if _t1 and _t1 != _t0:
+            _it["ot"] = _t0
+            _it["t"] = _t1
+            _tn += 1
+print("title_norm", _tn)
+
 _rank = {k: i for i, k in enumerate(ORDER)}
 # 限时折扣活动紧跟在「限时 0 元租赁」之后
 _ev_seq = [("ev161_%d" % k) for k in (90, 80, 70, 60, 50, 1)]
@@ -712,6 +726,7 @@ section.sc{margin-bottom:clamp(22px,2.8vw,34px);scroll-margin-top:calc(var(--hh,
 .tf{display:inline-flex;align-items:center;gap:8px}
 .tf>span{font-size:12.5px;color:var(--dim);flex:0 0 auto}
 .lbprice{margin-top:6px;font-size:13px;line-height:1.8;color:var(--txt2);border-top:1px dashed var(--line);padding-top:8px}
+.lbalt{font-size:11.5px;color:var(--dim);margin:-2px 0 6px}
 .lpg{display:grid;grid-template-columns:auto 1fr;gap:5px 14px;align-items:start}
 .lpg .k{color:var(--txt);font-weight:600}
 .lpg .r{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 9px}
@@ -1553,6 +1568,12 @@ function openLb(k) {
   if (it.b) { img.src = "https://img.ridicdn.net/cover/" + it.b + "/xxlarge"; img.style.display = ""; }
   else { img.removeAttribute("src"); img.style.display = "none"; }
   document.getElementById("lbt").textContent = it.t;
+  if (it.ot) {
+    const _ot = document.createElement("div");
+    _ot.className = "lbalt";
+    _ot.textContent = "原名：" + it.ot;
+    document.getElementById("lbt").after(_ot);
+  }
   document.getElementById("lbz").textContent = it.z || "";
   document.getElementById("lba").textContent = it.a || "";
   const metaBits = [];
