@@ -257,6 +257,36 @@ for s_ in secs:
         ser_hit += 1
 print("series_hit", ser_hit)
 
+# 全卷价格（series2.json：book-api 的 series.price_info，含全卷租赁 권당价与租期）
+_S2 = _pick("series2.json", os.path.join(os.path.dirname(os.path.abspath(__file__)), "series2.json"))
+SER2 = {}
+try:
+    SER2 = json.load(open(_S2, encoding="utf-8"))
+except Exception as _e2:
+    print("series2 load fail:", _S2, type(_e2).__name__)
+x2_hit = 0
+for s_ in secs:
+    for it_ in s_["items"]:
+        b_ = it_.get("b")
+        v = SER2.get(b_) if b_ else None
+        if not v:
+            continue
+        sb = v.get("sb") or []   # [price, reg, dp, count, free, -, -]
+        sr = v.get("sr") or []   # [price, reg, dp, count, free, rent_price, rent_days]
+        if len(sb) >= 5 and sb[0]:
+            it_["xbp"] = sb[0]
+            if sb[1]: it_["xbr"] = sb[1]
+            if sb[2]: it_["xbd"] = sb[2]
+            if sb[3]: it_["xbn"] = sb[3]
+        if len(sr) >= 7 and sr[5]:
+            it_["xrp"] = sr[5]
+            if sr[1]: it_["xrr"] = sr[1]
+            if sr[2]: it_["xrd"] = sr[2]
+            if sr[3]: it_["xrn"] = sr[3]
+            if sr[6]: it_["xrdy"] = sr[6]
+        x2_hit += 1
+print("series2_hit", x2_hit)
+
 # 限时 0 元租赁排在最前（查阅量最大）
 ORDER = ["line_fan", "line_bl", "line_rom", "line_rof",
          "fan_e", "fan_s", "rom_e", "rom_s", "rofan_e", "rofan_s", "bl_e", "bl_s",
@@ -1127,18 +1157,19 @@ function chips(it, sec) {
       "历届活动" + (it.hc ? " " + it.hc + " 次" : ""), "hp"]);
     const lbest = {};
     lows.forEach(x => { if (!lbest[x[0]] || x[1] < lbest[x[0]][1]) lbest[x[0]] = x; });
+    const curRate = { "租赁": Math.max(it.rtd || 0, it.xrd || 0), "收藏": it.dp || 0 };
     ["租赁", "收藏"].forEach(kd => {
       const b = lbest[kd];
-      if (!b) return;
-      const cur = kd === "租赁" ? it.rt : it.p;
-      const same = lows.filter(x => x[0] === kd && x[4] === "pl").map(x => x[1]);
-      const base = same.length ? Math.min.apply(null, same) : null;
-      const now = base != null && cur != null && cur > 0 && cur <= base;
-      out.push([kd + "史低 " + (b[2] > 0 ? b[2] + "%" : won(b[1])), now ? "lowd hit" : "lowd",
-        "已知历史最低" + kd + "价 " + won(b[1]) + "（" + b[3] + "）" +
-        (b[2] > 0 ? "，折扣 " + b[2] + "%" : "，官网当时未标折扣率") +
-        (now ? "。当前价已到或低于这个价"
-             : (b[4] === "hp" ? "。历届活动价可能为整套价，仅供参考" : "。与现价无关，仅供参考"))]);
+      const cr = curRate[kd] || 0;
+      if (!b && cr <= 0) return;
+      const ar = b ? (b[2] || 0) : 0;
+      const useCur = cr > 0 && cr >= ar;
+      const rate = useCur ? cr : ar;
+      const label = rate > 0 ? rate + "%" : won(b[1]);
+      out.push([kd + "史低 " + label, useCur ? "lowd hit" : "lowd",
+        (useCur ? "当前" + kd + "折扣 " + cr + "%" : "已知历史最低" + kd + "折扣 " + ar + "%") +
+        (b ? "；档案记录 " + won(b[1]) + (ar > 0 ? "（" + ar + "%）" : "") + " · " + b[3] : "") +
+        (useCur ? "。当前折扣已不低于这个折扣" : "。与当前折扣无关，仅供参考")]);
     });
   }
   if (it.f && it.f.length) {
@@ -1704,7 +1735,12 @@ function openLb(k) {
         (days ? ' <i style="min-width:auto">' + days + "</i>" : "");
     }
     rows.push('<span class="k">租赁</span><div class="r"><i>单卷</i>' + unit + "</div>");
-    if (multi) {
+    if (multi && it.xrp != null && it.xrp > 0) {
+      const xd = it.xrd > 0 ? ' <s>' + won(it.xrr) + '</s> <i class="nw">-' + it.xrd + "%</i>" : "";
+      rows.push('<span class="k"></span><div class="r"><i>全卷</i><b>' + won(it.xrp) + "</b>" + xd +
+        ' <span style="color:var(--dim)">每卷 · ' + (it.xbn || it.n) + " 卷" +
+        (it.xrdy ? " · " + it.xrdy + "日" : " · 期限以官网为准") + "</span></div>");
+    } else if (multi) {
       if (!free) {
         rows.push('<span class="k"></span><div class="r"><i>全卷</i><b>' + won(it.rt) + "</b>" +
           ((it.rtp || 0) > it.rt ? ' <s>' + won(it.rtp) + '</s> <i class="nw">-' + rdsc + "%</i>" : "") +
@@ -1730,11 +1766,14 @@ function openLb(k) {
     const range = (lo && hi && lo !== hi) ? (won(lo) + " ~ " + won(hi)) : won(it.p);
     rows.push('<span class="k">收藏</span><div class="r"><i>单卷</i><b>' + range + "</b>" +
       (d ? ' <s>' + won(it.rp) + '</s> <i class="nw">-' + it.dp + "%</i>" : "") + "</div>");
-    if ((it.n || 0) > 1 && it.stot != null) {
-      const dd = (it.sreg && it.stot < it.sreg) ? Math.round((1 - it.stot / it.sreg) * 1000) / 10 : 0;
-      rows.push('<span class="k"></span><div class="r"><i>全卷</i><b>' + won(it.stot) + "</b>" +
-        (dd > 0 ? ' <s>' + won(it.sreg) + '</s> <i class="nw">-' + dd + "%</i>" : "") +
-        ' <i class="nw">（' + it.n + " 卷）</i></div>");
+    if ((it.n || 0) > 1 && (it.xbp != null || it.stot != null)) {
+      const tp = it.xbp != null ? it.xbp : it.stot;
+      const tr = it.xbp != null ? (it.xbr || 0) : (it.sreg || 0);
+      const tc = it.xbp != null ? (it.xbd || 0) : 0;
+      const dd = (tr && tp < tr) ? (tc > 0 ? tc : Math.round((1 - tp / tr) * 1000) / 10) : 0;
+      rows.push('<span class="k"></span><div class="r"><i>全卷</i><b>' + won(tp) + "</b>" +
+        (dd > 0 ? ' <s>' + won(tr) + '</s> <i class="nw">-' + dd + "%</i>" : "") +
+        ' <i class="nw">（' + (it.xbn || it.n) + " 卷）</i></div>");
     }
   }
   if (it.p == null && (it.n || 0) > 1 && it.stot != null) {
@@ -1758,11 +1797,22 @@ function openLb(k) {
     (it.hc ? it.hc + " 次活动" : "历届活动"), "历届活动记录"]);
   const B2 = {};
   L2.forEach(x => { if (!B2[x[0]] || x[1] < B2[x[0]][1]) B2[x[0]] = x; });
+  const CR2 = { "租赁": Math.max(it.rtd || 0, it.xrd || 0), "收藏": it.dp || 0 };
   ["租赁", "收藏"].forEach(kd => {
     const b = B2[kd];
-    if (!b) return;
-    pb.push('<span class="lp">' + kd + "史低 " + won(b[1]) + (b[2] > 0 ? "（" + b[2] + "%）" : "") +
-      "</span>（" + b[3] + " · " + b[4] + "）");
+    const cr = CR2[kd] || 0;
+    if (!b && cr <= 0) return;
+    const ar = b ? (b[2] || 0) : 0;
+    const useCur = cr > 0 && cr >= ar;
+    const rate = useCur ? cr : ar;
+    const head = '<span class="lp">' + kd + "史低 " + (rate > 0 ? rate + "%" : won(b[1])) + "</span>";
+    let tail;
+    if (useCur) {
+      tail = "（当前折扣 " + cr + "%" + (b ? " · 档案 " + won(b[1]) + (ar > 0 ? " / " + ar + "%" : "") + " · " + b[3] : "") + "）";
+    } else {
+      tail = "（" + b[3] + " · " + b[4] + "）";
+    }
+    pb.push(head + tail);
   });
   pb.push('<span style="font-size:11.5px;color:var(--dim)">价格抓取于 ' + (META.stamp || "") + "，以官网实时为准</span>");
   document.getElementById("lbp").innerHTML = pb.join("<br>");
