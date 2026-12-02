@@ -1244,11 +1244,11 @@ function apply(rebuild) {
   _applyRebuild = _applyRebuild || !!rebuild;
   if (_applyPend) return;
   _applyPend = true;
-  requestAnimationFrame(() => {
+  setTimeout(() => {
     _applyPend = false;
     const rb = _applyRebuild; _applyRebuild = false;
     applyNow(rb);
-  });
+  }, 0);
 }
 
 function applyNow(rebuild) {
@@ -1266,13 +1266,13 @@ function applyNow(rebuild) {
     return;
   }
   favEl.hidden = true; mainEl.hidden = false;
-  if (rebuild === false && mainEl.dataset.painted === "1") {
+  if (rebuild === false && mainEl.dataset.painted === "1" && mainEl.dataset.q === q) {
     document.getElementById("totalvis").textContent = state.shownMain.toLocaleString();
     document.getElementById("viewname").textContent = q ? "搜索「" + state.q + "」" : "全部";
     return;
   }
   paintMain(q);
-  mainEl.dataset.painted = "1";
+  mainEl.dataset.painted = "1"; mainEl.dataset.q = q;
   document.getElementById("totalvis").textContent = state.shownMain.toLocaleString();
   document.getElementById("viewname").textContent = q ? "搜索「" + state.q + "」" : "全部";
 }
@@ -1844,7 +1844,7 @@ let qt = 0;
 document.getElementById("q").addEventListener("input", e => {
   if (state.favOnly) { state.favOnly = false; state.pick.clear(); }
   clearTimeout(qt);
-  qt = setTimeout(() => { state.q = e.target.value.trim(); apply(); saveLater(); }, 160);
+  qt = setTimeout(() => { state.q = e.target.value.trim(); apply(true); saveLater(); }, 160);
 });
 function setToc(closed) {
   state.tocClosed = closed;
