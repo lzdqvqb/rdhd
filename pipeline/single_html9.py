@@ -1162,8 +1162,10 @@ footer b{color:var(--txt2)}
   #q{order:3}
 }
 @media (max-width:760px){
-  .tools{gap:7px}
-  .trow{gap:7px 10px}
+  .tools{gap:7px;min-width:0}
+  .trow{gap:7px 10px;min-width:0;max-width:100%}
+  .seg{flex-wrap:wrap;min-width:0}
+  .lgw{margin-left:0}
   .tl{font-size:12px}
   .tgrid{gap:8px 14px}
   .tf>span{font-size:12px}
