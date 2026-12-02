@@ -517,6 +517,79 @@ for _s in secs:
         _cpair_hit += 1
 print("cpair_hit", _cpair_hit)
 
+# ---- 文字类分区里实为漫画的条目：换源为文字版，或迁入图画类 ----
+_CP2 = {}
+_c2f = _pick("cpair2.json", os.path.join(os.path.dirname(os.path.abspath(__file__)), "cpair2.json"))
+try:
+    _CP2 = json.load(open(_c2f, encoding="utf-8"))
+except Exception as _e:
+    print("cpair2 load fail:", _c2f, type(_e).__name__)
+    _CP2 = {}
+print("cpair2", len(_CP2))
+
+TEXT_KEYS = ("fan_e", "fan_s", "rom_e", "rom_s", "rofan_e", "rofan_s", "bl_e", "bl_s", "light", "gen")
+_BL_TXT = ("bl_e", "bl_s")
+_secmap = {(_s.get("key") or ""): _s for _s in secs}
+_swapped = _moved = 0
+for _key in TEXT_KEYS:
+    _s = _secmap.get(_key)
+    if not _s:
+        continue
+    _keep = []
+    for _it in (_s.get("items") or []):
+        _b = _it.get("b") or ""
+        _cdx = _it.get("cd") or code_of(_b) or ""
+        if _cdx != "m" or _b not in _CP2:
+            _keep.append(_it)
+            continue
+        _v = _CP2.get(_b)
+        if not _v:
+            _tgt = _secmap.get("blcomic" if _key in _BL_TXT else "comic")
+            if _tgt is not None:
+                _titems = _tgt.setdefault("items", [])
+                if not any((x.get("b") or "") == _b for x in _titems):
+                    _mv = dict(_it)
+                    _mv["cd"] = "m"
+                    _titems.append(_mv)
+                    _moved += 1
+                continue
+            _keep.append(_it)
+            continue
+        _it = dict(_it)
+        _fmt, _n = _v[1], _v[2] or 1
+        _it["b"] = _v[0]
+        _it["cd"] = "m" if _fmt == "bom" else "e"
+        _it["n"] = _n
+        if _v[3]:
+            _it["p"] = _v[3]
+            if _v[4] and _v[4] > _v[3]:
+                _it["rp"] = _v[4]
+            if _v[5]:
+                _it["dp"] = _v[5]
+        if _v[6] is not None:
+            _it["rt"] = _v[6]
+            if _v[7] and _v[7] > _v[6]:
+                _it["rtp"] = _v[7]
+            if _v[8]:
+                _it["rd"] = _v[9] or 3
+        for _k in ("stot", "sreg", "f7", "xbp", "xbr", "xbd", "xbn", "xrp", "xrr", "xrd", "xrn", "xrdy"):
+            _it.pop(_k, None)
+        if _v[3]:
+            _it["stot"] = _v[3] * _n
+            _it["smin"] = _v[3]
+            _it["smax"] = _v[3]
+        if _v[6]:
+            _it["xrp"] = _v[6] * _n
+            _it["xbn"] = _n
+            _it["xrdy"] = _v[9] or 3
+        _it["ln"] = 0
+        _keep.append(_it)
+        _swapped += 1
+    _s["items"] = _keep
+print("cpair2_swapped", _swapped, "cpair2_moved", _moved)
+for _s in secs:
+    _s["n"] = len(_s.get("items") or [])
+
 A2_SET = ARCH2.get("set") or {}
 A2_UNIT = ARCH2.get("unit") or {}
 A2_MX = ARCH2.get("mx") or {}
@@ -1757,7 +1830,7 @@ document.getElementById("toc").addEventListener("change", e => {
   const cb = e.target.closest("input[data-key]");
   if (!cb) return;
   if (cb.checked) state.sel.add(cb.dataset.key); else state.sel.delete(cb.dataset.key);
-  if (mainEl.dataset.painted === "1") syncSel(); else apply();
+  apply(true);
   refreshGtog(); saveLater();
 });
 document.getElementById("toc").addEventListener("click", e => {
@@ -1768,7 +1841,7 @@ document.getElementById("toc").addEventListener("click", e => {
     const all = keys.length && keys.every(k => state.sel.has(k));
     if (state.favOnly) { state.favOnly = false; state.pick.clear(); }
     setKeys(keys, !all);
-    if (mainEl.dataset.painted === "1") syncSel(); else apply();
+    apply(true);
     refreshGtog(); saveLater();
     return;
   }
@@ -1782,7 +1855,7 @@ document.getElementById("toc").addEventListener("click", e => {
   if (!state.sel.has(k)) { state.sel.add(k); if (box) box.checked = true; dirty = true; }
   if (state.favOnly) { state.favOnly = false; state.pick.clear(); dirty = true; }
   document.body.classList.remove("toc-open");
-  if (dirty) { if (mainEl.dataset.painted === "1" && state.favOnly === false) syncSel(); else apply(); saveLater(); }
+  if (dirty) { apply(true); saveLater(); }
   // 等抽屉收起、布局稳定后再定位；两帧加一次延时校正
   const go = () => {
     const el = document.getElementById("sec-" + k);
@@ -2077,7 +2150,7 @@ function buildScaleBar() {
           '<div class="tf"><span>史低折扣</span>' + seg("lowseg", [["0", "隐藏"], ["1", "显示"]], state.showLow ? "1" : "0", "l") + "</div>" +
           '<div class="tf"><span>官网按钮</span>' + seg("goseg", [["0", "显示"], ["1", "隐藏"]], state.hideGo ? "1" : "0", "g") + "</div>" +
         "</div></details>" +
-      '<div class="lgw"><span class="tnote">勾选或取消勾选左侧目录时界面不会自动刷新：请随便点一下上方任意「范围」或「排序」选项刷新一次，再切回需要的范围与排序即可。</span>' +
+      '<div class="lgw">' +
         '<button class="lgb" id="lgb" aria-expanded="false">标签说明</button>' +
         '<div class="lgp" id="lgp" hidden>' +
           '<b>封面上的标签</b>' +
