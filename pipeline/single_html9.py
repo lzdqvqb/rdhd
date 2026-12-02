@@ -1056,13 +1056,21 @@ function chips(it, sec) {
   else if (it.ln) out.push(["0元租赁", "line", "本书也出现在限时 0 元租赁活动页"]);
   if (it.dp > 0) out.push(["-" + (Math.round(it.dp * 10) / 10) + "%", "off",
     "官网现价 " + won(it.p) + (it.rp ? "（原价 " + won(it.rp) + "）" : "") + " · 抓取时折扣，以官网为准"]);
-  let ldk = "", ldp = 0, ldpz = null, lds = "";
-  if (it.pl) { ldk = it.plk === "대여" ? "租赁" : "收藏"; ldp = it.pld || it.plp || 0; ldpz = it.pl; lds = (it.ple || "") + " 档案"; }
-  else if (it.hp) { ldk = it.hk === "대여" ? "租赁" : "收藏"; ldp = it.hd || it.hdp || 0; ldpz = it.hp; lds = "历届活动"; }
-  if (ldk && ldp > 0) out.push([ldk + "史低 " + ldp + "%", "lowd",
-    "已知历史最低" + ldk + "价 " + won(ldpz) + "（" + lds + "），不一定等同于现价"]);
-  else if (ldk) out.push([ldk + "史低 " + won(ldpz), "lowd",
-    "已知历史最低" + ldk + "价（" + lds + "），官网当时未标折扣率，不一定等同于现价"]);
+  const lows = [];
+  if (it.pl) lows.push([it.plk === "대여" ? "租赁" : "收藏", it.pl, it.pld || it.plp || 0, (it.ple || "") + " 活动档案"]);
+  if (it.hp) lows.push([it.hk === "대여" ? "租赁" : "收藏", it.hp, it.hd || it.hdp || 0,
+    "历届活动" + (it.hc ? " " + it.hc + " 次" : "")]);
+  const lbest = {};
+  lows.forEach(x => { if (!lbest[x[0]] || x[1] < lbest[x[0]][1]) lbest[x[0]] = x; });
+  ["租赁", "收藏"].forEach(kd => {
+    const b = lbest[kd];
+    if (!b) return;
+    out.push([kd + "史低 " + (b[2] > 0 ? b[2] + "%" : won(b[1])), "lowd",
+      "已知历史最低" + kd + "价 " + won(b[1]) + "（" + b[3] + "）" +
+      (b[2] > 0 ? "，折扣 " + b[2] + "%" : "，官网当时未标折扣率") + "。与现价无关，仅供参考"]);
+  });
+  if (it.rt === 0 && (it.n || 0) > 1) out.push(["部分卷免费", "line",
+    "官网免费租赁只覆盖部分卷（如第 1、2 卷），具体以官网为准"]);
   if (it.f && it.f.length) {
     it.f.forEach(c => out.push([META.cz[c] || c, c === sec.code ? "own" : "alt",
       c === sec.code ? "本书在本分类的售卖形式" : "该书另有" + (META.cz[c] || c) + "版"]));
@@ -1414,7 +1422,7 @@ function buildToc() {
     mids.forEach(m => {
       if (!m.name) {
         m.items.forEach(s => {
-          h += '<label class="sub" data-for="' + s.key + '"><input type="checkbox" checked data-key="' + s.key +
+          h += '<label class="sub" data-for="' + s.key + '"><input type="checkbox"' + (state.sel.has(s.key) ? " checked" : "") + ' data-key="' + s.key +
             '"><span>' + esc(s.name) + '</span><i id="n-' + s.key + '">' + s.n + "</i></label>";
         });
       } else {
@@ -1423,7 +1431,7 @@ function buildToc() {
           '<button class="gtog" data-keys="' + m.items.map(s => s.key).join(",") + '" title="全选 / 全不选">全选</button>' +
           '<span class="arw"></span></summary><div class="mids">';
         m.items.forEach(s => {
-          h += '<label class="sub" data-for="' + s.key + '"><input type="checkbox" checked data-key="' + s.key +
+          h += '<label class="sub" data-for="' + s.key + '"><input type="checkbox"' + (state.sel.has(s.key) ? " checked" : "") + ' data-key="' + s.key +
             '"><span>' + esc(s.name) + '</span><i id="n-' + s.key + '">' + s.n + "</i></label>";
         });
         h += "</div></details>";
@@ -1588,6 +1596,7 @@ function openLb(k) {
     rows.push('<span class="k">租赁</span><div class="r"><i>单卷</i>' + price +
       (it.rd ? ' <i style="min-width:auto">' + it.rd + "日</i>" : "") + "</div>");
     if ((it.n || 0) > 1) {
+      if (free) rows.push('<span class="k"></span><div class="r" style="color:var(--dim)"><i>注</i>免费仅限部分卷，具体卷数以官网为准</div>');
       rows.push('<span class="k"></span><div class="r"><i>全卷</i>' +
         (free ? '<span class="free">권당 免费</span>' : '<span style="color:var(--dim)">권당 ' + won(it.rt) + "</span>") +
         ' <i class="nw">（' + it.n + " 卷）</i></div>");
@@ -1611,13 +1620,28 @@ function openLb(k) {
     rows.push('<span class="k">收藏</span><div class="r"><i>全卷</i><b>' + won(it.stot) + "</b>" +
       (dd0 > 0 ? ' <s>' + won(it.sreg) + '</s> <i class="nw">-' + dd0 + "%</i>" : "") +
       ' <i class="nw">（' + it.n + " 卷）</i></div>");
-    rows.push('<span class="k"></span><div class="r" style="color:var(--dim)"><i>单卷</i>以官网为准</div>');
+    let r0 = "以官网为准", dim0 = true;
+    const lo0 = it.smin, hi0 = it.smax;
+    if (lo0 != null && hi0 != null) { r0 = (lo0 === hi0) ? won(lo0) : (won(lo0) + " ~ " + won(hi0)); dim0 = false; }
+    else if (lo0 != null) { r0 = won(lo0); dim0 = false; }
+    rows.push('<span class="k"></span><div class="r"' + (dim0 ? ' style="color:var(--dim)"' : "") +
+      "><i>单卷</i>" + (dim0 ? r0 : "<b>" + r0 + "</b>") + "</div>");
   }
   if (!rows.length) rows.push('<span class="k">价格</span><div class="r">官网未给出售价</div>');
   let pb = ['<div class="lpg">' + rows.join("") + "</div>"];
-  if (it.pl) pb.push('<span class="lp">档案最低 ' + won(it.pl) + "</span>（" + (it.ple || "") + " 活动期）");
-  if (it.hp) pb.push('<span class="lp">' + (it.hd ? "历届最高折扣 " + it.hd + "% · " : "") +
-    (it.hs ? "整套 " : "历届活动价 ") + won(it.hp) + (it.hc ? "（" + it.hc + " 次活动）" : "") + "</span>");
+  const L2 = [];
+  if (it.pl) L2.push([it.plk === "대여" ? "租赁" : "收藏", it.pl, it.pld || it.plp || 0,
+    (it.ple || "") + " 活动期", "活动档案"]);
+  if (it.hp) L2.push([it.hk === "대여" ? "租赁" : "收藏", it.hp, it.hd || it.hdp || 0,
+    (it.hc ? it.hc + " 次活动" : "历届活动"), "历届活动记录"]);
+  const B2 = {};
+  L2.forEach(x => { if (!B2[x[0]] || x[1] < B2[x[0]][1]) B2[x[0]] = x; });
+  ["租赁", "收藏"].forEach(kd => {
+    const b = B2[kd];
+    if (!b) return;
+    pb.push('<span class="lp">' + kd + "史低 " + won(b[1]) + (b[2] > 0 ? "（" + b[2] + "%）" : "") +
+      "</span>（" + b[3] + " · " + b[4] + "）");
+  });
   pb.push('<span style="font-size:11.5px;color:var(--dim)">价格抓取于 ' + (META.stamp || "") + "，以官网实时为准</span>");
   document.getElementById("lbp").innerHTML = pb.join("<br>");
   document.getElementById("lbgo").href = urlOf(it);
