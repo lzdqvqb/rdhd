@@ -1,4 +1,4 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 """单文件 HTML 生成器 v4
 新增：活动名/日期/文字链接、暖白主题+更大字号、封面点击放大预览、可折叠目录、
       封面尺寸四档、收藏选择导出图片、封面补全数据合并。
@@ -284,6 +284,10 @@ for s_ in secs:
             if sr[2]: it_["xrd"] = sr[2]
             if sr[3]: it_["xrn"] = sr[3]
             if sr[6]: it_["xrdy"] = sr[6]
+        # 单卷租期缺失时，用 book 级 rent_days 补上（灯箱「单卷 ₩900 3日」）
+        pr = v.get("pr") or []
+        if len(pr) >= 7 and pr[6] and not it_.get("rd"):
+            it_["rd"] = pr[6]
         x2_hit += 1
 print("series2_hit", x2_hit)
 
