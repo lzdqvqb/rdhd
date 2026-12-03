@@ -2272,6 +2272,29 @@ function _round(ctx, x, y, w, h, r) {
   ctx.arcTo(x, y, x + w, y, rr);
   ctx.closePath();
 }
+function _coverProxy() {
+  try {
+    const q = new URLSearchParams(location.search).get("cp");
+    if (q) { const v = q.replace(/\/+$/, ""); localStorage.setItem("ridi_cp", v); return v; }
+    return localStorage.getItem("ridi_cp") || "";
+  } catch (e) { return ""; }
+}
+async function _coverDataURL(id) {
+  const cp = _coverProxy();
+  if (!cp) return "";
+  try {
+    const r = await fetch(cp + "/cover/" + id + "/xxlarge");
+    if (!r.ok) return "";
+    const b = await r.blob();
+    if (!b || b.size < 512) return "";
+    return await new Promise(res => {
+      const fr = new FileReader();
+      fr.onload = () => res(String(fr.result || ""));
+      fr.onerror = () => res("");
+      fr.readAsDataURL(b);
+    });
+  } catch (e) { return ""; }
+}
 function _loadCover(src) {
   return new Promise(res => {
     const im = new Image();
@@ -2287,7 +2310,8 @@ async function _renderLbCard(d) {
   const F = (sz, wt) => (wt ? wt + " " : "") + sz + "px " + FONT;
   const CC = { tx: "#1e1a14", dim: "#6f6a60", line: "#e4ded3", acc: "#2b4c7e", grn: "#1f7a4d", red: "#a8372a" };
 
-  const cover = d.it.b ? await _loadCover("https://img.ridicdn.net/cover/" + d.it.b + "/xxlarge") : null;
+  const _cd0 = d.it.b ? await _coverDataURL(d.it.b) : "";
+  const cover = _cd0 ? await _loadCover(_cd0) : null;
   const covH = Math.round(COVW * 1.42);
   const rx = PAD + COVW + 30, rw = W - rx - PAD;
 
@@ -2416,6 +2440,80 @@ async function _saveBlob(blob, name) {
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   toast("已保存到下载目录：" + name);
 }
+function _stripAt(css) {
+  let out = "", i = 0;
+  while (i < css.length) {
+    const at = css.indexOf("@", i);
+    if (at < 0) { out += css.slice(i); break; }
+    out += css.slice(i, at);
+    const m = /^@(media|supports|keyframes|-webkit-keyframes|font-face)/.exec(css.slice(at));
+    if (!m) { out += "@"; i = at + 1; continue; }
+    let depth = 0, k = css.indexOf("{", at);
+    for (; k < css.length; k++) {
+      if (css[k] === "{") depth++;
+      else if (css[k] === "}") { depth--; if (!depth) { k++; break; } }
+    }
+    i = k;
+  }
+  return out;
+}
+const SNAP_W = 720;
+const SNAP_CSS = ".lbcard{width:720px !important;max-width:none !important;max-height:none !important;" +
+  "overflow:visible !important;box-shadow:none !important;border-radius:12px !important}" +
+  ".lbcard img{width:236px !important;height:auto !important;max-height:340px !important;" +
+  "object-fit:cover !important;object-position:center top !important}" +
+  ".lbinfo{gap:7px !important;font-size:14px !important}" +
+  ".lbinfo h3{font-size:19px !important;line-height:1.4 !important}" +
+  ".lbinfo .zh{font-size:14px !important}.lbinfo .au{font-size:12.5px !important}" +
+  ".lbinfo .meta{font-size:12.5px !important}.lbprice{font-size:13px !important}";
+async function _snapLbCard(d) {
+  const card = document.querySelector(".lbcard");
+  if (!card) return null;
+  const btns = card.querySelector(".lbbtns");
+
+  const clone = card.cloneNode(true);
+  const cb = clone.querySelector(".lbbtns"); if (cb) cb.remove();
+  const cimg = clone.querySelector("img");
+  if (cimg) {
+    const du = d.it.b ? await _coverDataURL(d.it.b) : "";
+    if (du) {
+      cimg.setAttribute("src", du);
+    } else {
+      const ph = document.createElement("div");
+      ph.setAttribute("style", "width:236px;height:340px;flex:none;border-radius:10px;" +
+        "background:linear-gradient(160deg,#efe9dd,#ddd2bf);display:flex;align-items:center;" +
+        "justify-content:center;font-size:64px;font-weight:700;color:rgba(43,76,126,.26)");
+      ph.textContent = (d.title || "?").slice(0, 1);
+      cimg.replaceWith(ph);
+    }
+  }
+  clone.style.cssText = "position:fixed;left:-99999px;top:0;width:" + SNAP_W + "px";
+  document.body.appendChild(clone);
+  const H = Math.max(160, clone.offsetHeight);
+  document.body.removeChild(clone);
+  clone.style.cssText = "";
+
+  const W = SNAP_W;
+  const css = _stripAt([...document.querySelectorAll("style")].map(x => x.textContent).join("\n")) + SNAP_CSS;
+  const xml = new XMLSerializer().serializeToString(clone);
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="' + H + '">' +
+    '<foreignObject x="0" y="0" width="' + W + '" height="' + H + '">' +
+    '<div xmlns="http://www.w3.org/1999/xhtml" style="width:' + W + 'px">' +
+    "<style><![CDATA[" + css.replace(/]]>/g, "]]]]><![CDATA[>") + "]]></style>" +
+    xml + "</div></foreignObject></svg>";
+  const im = new Image();
+  await new Promise((res, rej) => {
+    im.onload = res; im.onerror = rej;
+    im.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+  });
+  const DPR = 2;
+  const cv = document.createElement("canvas");
+  cv.width = W * DPR; cv.height = H * DPR;
+  const c = cv.getContext("2d");
+  c.fillStyle = "#ffffff"; c.fillRect(0, 0, cv.width, cv.height);
+  c.drawImage(im, 0, 0, cv.width, cv.height);
+  return await new Promise(r => cv.toBlob(r, "image/png"));
+}
 async function saveLb() {
   const d = LB_SAVE;
   if (!d) return;
@@ -2423,7 +2521,9 @@ async function saveLb() {
   const old = btn.textContent;
   btn.disabled = true; btn.textContent = "生成中…";
   try {
-    const blob = await _renderLbCard(d);
+    let blob = null;
+    try { blob = await _snapLbCard(d); } catch (e) { blob = null; }
+    if (!blob) blob = await _renderLbCard(d);
     const kind = (META.cz && META.cz[d.cd]) || (d.sec && d.sec.name) || "详情";
     const safe = (d.title + "（" + kind + "）").replace(/[\\/:*?"<>|]/g, "_").slice(0, 120) + ".png";
     await _saveBlob(blob, safe);
