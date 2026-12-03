@@ -2393,6 +2393,7 @@ async function _saveBlob(blob, name) {
   if (!isMobile && window.showSaveFilePicker) {
     try {
       const h = await window.showSaveFilePicker({
+        id: "ridi-lb-save",
         suggestedName: name,
         types: [{ description: "PNG 图片", accept: { "image/png": [".png"] } }]
       });
@@ -2424,7 +2425,8 @@ async function saveLb() {
   try {
     const blob = await _renderLbCard(d);
     const kind = (META.cz && META.cz[d.cd]) || (d.sec && d.sec.name) || "详情";
-    await _saveBlob(blob, d.title + "（" + kind + "）.png");
+    const safe = (d.title + "（" + kind + "）").replace(/[\\/:*?"<>|]/g, "_").slice(0, 120) + ".png";
+    await _saveBlob(blob, safe);
   } catch (e) {
     toast("生成失败：" + ((e && e.message) || e));
   } finally {
