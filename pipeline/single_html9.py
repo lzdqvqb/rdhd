@@ -1226,7 +1226,12 @@ section.sc{margin-bottom:clamp(22px,2.8vw,34px);scroll-margin-top:calc(var(--hh,
 .lbinfo .au{color:var(--dim);font-size:13px;white-space:normal}
 .lbinfo .meta{font-size:12.5px;color:var(--dim)}
 .lbbtns{display:flex;flex-wrap:wrap;gap:8px;margin-top:auto;padding-top:10px}
-.lbclose{position:absolute;top:8px;right:12px;font-size:26px;color:#fff;line-height:1;padding:6px 10px}
+.lbclose{position:fixed;top:max(10px,env(safe-area-inset-top));right:10px;z-index:96;
+  width:42px;height:42px;border-radius:50%;border:0;padding:0;
+  background:rgba(22,17,10,.55);color:#fff;font-size:24px;line-height:42px;text-align:center;
+  backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);cursor:pointer;touch-action:manipulation}
+.lbclose:active{background:rgba(22,17,10,.78)}
+@media (max-width:700px){.lbclose{width:46px;height:46px;font-size:26px;line-height:46px;right:12px}}
 
 #toast{position:fixed;left:50%;bottom:26px;transform:translate(-50%,14px);z-index:120;
   background:#1e2733;color:#fff;font-size:13.5px;padding:9px 16px;border-radius:10px;opacity:0;
@@ -1236,6 +1241,10 @@ section.sc{margin-bottom:clamp(22px,2.8vw,34px);scroll-margin-top:calc(var(--hh,
 footer{border-top:1px solid var(--line);padding:20px clamp(12px,2.4vw,24px) 34px;
   font-size:12px;color:var(--dim);line-height:1.85;background:var(--panel)}
 footer b{color:var(--txt2)}
+footer .contact{margin-top:14px;padding-top:12px;border-top:1px dashed var(--line);
+  font-size:12.5px;color:var(--txt2);letter-spacing:.02em}
+footer a.mail{color:var(--acc2);text-decoration:none;border-bottom:1px dashed currentColor}
+footer a.mail:hover{color:var(--txt)}
 .disc{margin-top:10px;padding:10px 12px;border:1px solid var(--line);border-radius:9px;
   background:var(--card);color:var(--dim);max-width:980px;font-size:11.5px}
 .card{contain:layout paint}
@@ -1380,6 +1389,7 @@ body.nogo .acts .go{display:none}
       <div class="lbbtns">
         <a class="act primary" id="lbgo" target="_blank" rel="noopener">打开官网 ↗</a>
         <button class="act" id="lbcopy">复制书名</button>
+        <button class="act" id="lbsave">保存本页</button>
         <button class="act" id="lbfav">收藏</button>
       </div>
     </div>
@@ -1393,6 +1403,7 @@ body.nogo .acts .go{display:none}
   <div class="disc">声明：本页为非官方的书目检索辅助页面，仅为提供活动购买检索便利，不提供任何内容下载、不涉及任何盈利行为，与 리디주식회사（RIDI Corp.）及其关联方无隶属或合作关系。页面所展示的作品名称、作者、封面、评分等著作权与商标权归原权利人所有；如有权利人提出下架要求，将立即移除相关内容。</div>
   <div class="disc"><b>时效性说明：</b>本页面为静态快照，<b>并非实时更新</b>；价格、折扣、活动资格都可能在你打开页面的这一刻已经变化，页面内容仅供参考，<b>下单前请以 Ridibooks 官网显示的售价与条款为准</b>。若发现价格与官网不一致，以官网为准。</div>
   <div class="disc"><b>价格与折扣说明：</b>页面中的现价、折扣率与「档案最低价」均为抓取时刻的官方页面快照，活动期间可能随时变动，<b>下单前请以官网页面显示为准</b>。「档案最低价」= 本站历次抓取与公开活动档案中见过的最低价，不等于官方全量历史最低价。</div>
+  <div class="contact">联系方式 · 邮箱 <a class="mail" href="mailto:1462688766@qq.com">1462688766@qq.com</a></div>
 </footer>
 <script>
 const SECTIONS = __DATA__;
@@ -2089,7 +2100,7 @@ function openLb(k, secKey) {
   else if (sec && sec.kor) metaBits.push(sec.kor);
   if (it.cd && sec && META.cz[sec.code] && it.cd !== sec.code)
     metaBits.push("本分区：" + META.cz[sec.code]);
-  if (it.r) metaBits.push("★ " + it.r);
+  if (it.r) metaBits.push("★ " + it.r + (it.rc ? "（" + it.rc + " 人评分）" : ""));
   document.getElementById("lbm").textContent = metaBits.join(" · ");
   const rows = [];
   if (it.rt != null) {
@@ -2192,6 +2203,47 @@ function openLb(k, secKey) {
   pb.push('<span style="font-size:11.5px;color:var(--dim)">价格抓取于 ' + (META.stamp || "") + "，以官网实时为准</span>");
   document.getElementById("lbp").innerHTML = pb.join("<br>");
   document.getElementById("lbgo").href = urlOf(it);
+  (function () {
+    const lines = [];
+    const segs = el => {
+      const out = [];
+      (function walk(n) {
+        for (const ch of n.childNodes) {
+          if (ch.nodeType === 3) { const t = ch.textContent.trim(); if (t) out.push(t); }
+          else walk(ch);
+        }
+      })(el);
+      return out.join(" ").replace(/\s+（/g, "（").replace(/\s+/g, " ").trim();
+    };
+    [...document.getElementById("lbp").childNodes].forEach(el => {
+      if (el.nodeType === 3) {
+        const t = (el.textContent || "").replace(/\s+/g, " ").trim();
+        if (!t) return;
+        const last = lines[lines.length - 1];
+        if (last && /史低/.test(last[1])) last[1] = last[1] + t;
+        else lines.push(["", t]);
+        return;
+      }
+      if (el.nodeType !== 1 || el.tagName === "BR") return;
+      if (el.classList.contains("lpg")) {
+        let cur = "";
+        [...el.children].forEach(ch => {
+          if (ch.classList.contains("k")) cur = (ch.textContent || "").trim();
+          else if (ch.classList.contains("r")) {
+            const v = segs(ch);
+            if (v) { lines.push([cur, v]); cur = ""; }
+          }
+        });
+        if (cur) lines.push([cur, ""]);
+      } else {
+        const t = segs(el);
+        if (t && !/价格抓取于/.test(t)) lines.push(["", t]);
+      }
+    });
+    LB_SAVE = { it: it, cd: it.cd, sec: sec, title: it.t, zh: it.z || "", au: it.a || "",
+                meta: metaBits.join(" · "), lines: lines, url: urlOf(it) };
+  })();
+  document.getElementById("lbsave").onclick = saveLb;
   document.getElementById("lbcopy").onclick = () => copyText(it.t, "书名已复制");
   const fb = document.getElementById("lbfav");
   fb.textContent = state.fav[k] ? "取消收藏" : "收藏";
@@ -2199,6 +2251,187 @@ function openLb(k, secKey) {
   lb.classList.add("on");
   document.body.style.overflow = "hidden";
 }
+let LB_SAVE = null;
+
+function _wrap(ctx, text, maxW) {
+  const out = []; let line = "";
+  for (const ch of String(text || "")) {
+    const nx = line + ch;
+    if (ctx.measureText(nx).width > maxW && line) { out.push(line); line = ch; } else line = nx;
+  }
+  if (line) out.push(line);
+  return out;
+}
+function _round(ctx, x, y, w, h, r) {
+  const rr = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + rr, y);
+  ctx.arcTo(x + w, y, x + w, y + h, rr);
+  ctx.arcTo(x + w, y + h, x, y + h, rr);
+  ctx.arcTo(x, y + h, x, y, rr);
+  ctx.arcTo(x, y, x + w, y, rr);
+  ctx.closePath();
+}
+function _loadCover(src) {
+  return new Promise(res => {
+    const im = new Image();
+    im.crossOrigin = "anonymous";
+    im.onload = () => res(im);
+    im.onerror = () => res(null);
+    im.src = src;
+  });
+}
+async function _renderLbCard(d) {
+  const W = 900, PAD = 44, COVW = 252, DPR = 2;
+  const FONT = "-apple-system,'Segoe UI','Malgun Gothic',AppleGothic,'Microsoft YaHei',sans-serif";
+  const F = (sz, wt) => (wt ? wt + " " : "") + sz + "px " + FONT;
+  const CC = { tx: "#1e1a14", dim: "#6f6a60", line: "#e4ded3", acc: "#2b4c7e", grn: "#1f7a4d", red: "#a8372a" };
+
+  const cover = d.it.b ? await _loadCover("https://img.ridicdn.net/cover/" + d.it.b + "/xxlarge") : null;
+  const covH = Math.round(COVW * 1.42);
+  const rx = PAD + COVW + 30, rw = W - rx - PAD;
+
+  const m = document.createElement("canvas").getContext("2d");
+  m.font = F(27, "700"); const tL = _wrap(m, d.title, rw).slice(0, 3);
+  m.font = F(15);        const zL = d.zh ? _wrap(m, d.zh, rw).slice(0, 2) : [];
+  m.font = F(14);        const mL = d.meta ? _wrap(m, d.meta, rw).slice(0, 2) : [];
+
+  const rightH = tL.length * 36 + (zL.length ? zL.length * 23 + 4 : 0) +
+                 (d.au ? 24 : 0) + mL.length * 22;
+  const headH = Math.max(covH, rightH);
+  const priceTop = PAD + 30 + headH + 26;
+  const lineH = 27;
+  let nPrice = 0;
+  d.lines.forEach(([k, v]) => {
+    m.font = F(15, /史低/.test(v) ? "600" : "400");
+    nPrice += Math.max(1, _wrap(m, v, /史低/.test(v) ? W - 2 * PAD : W - PAD - 74 - PAD).length);
+  });
+  const priceH = nPrice * lineH;
+  const H = priceTop + priceH + 74;
+
+  const cv = document.createElement("canvas");
+  cv.width = W * DPR; cv.height = H * DPR;
+  const c = cv.getContext("2d");
+  c.scale(DPR, DPR);
+  c.fillStyle = "#ffffff"; c.fillRect(0, 0, W, H);
+  c.fillStyle = CC.acc; c.fillRect(0, 0, W, 6);
+
+  // 品牌行
+  c.font = F(13, "600"); c.fillStyle = CC.dim;
+  c.fillText("RIDI 2026 年度大降价 · 全分类作品图录", PAD, PAD + 8);
+
+  const top = PAD + 30;
+  // 封面
+  if (cover) {
+    c.save(); _round(c, PAD, top, COVW, covH, 10); c.clip();
+    const sc = Math.max(COVW / cover.width, covH / cover.height);
+    const dw = cover.width * sc, dh = cover.height * sc;
+    c.drawImage(cover, PAD + (COVW - dw) / 2, top + (covH - dh) / 2, dw, dh);
+    c.restore();
+  } else {
+    const g = c.createLinearGradient(PAD, top, PAD + COVW, top + covH);
+    g.addColorStop(0, "#efe9dd"); g.addColorStop(1, "#ded5c4");
+    _round(c, PAD, top, COVW, covH, 10); c.fillStyle = g; c.fill();
+    c.fillStyle = "rgba(43,76,126,.30)";
+    c.font = F(72, "700"); c.textAlign = "center";
+    c.fillText((d.title || "?").slice(0, 1), PAD + COVW / 2, top + covH / 2 + 24);
+    c.textAlign = "left";
+  }
+  c.strokeStyle = "rgba(0,0,0,.07)"; c.lineWidth = 1;
+  _round(c, PAD + .5, top + .5, COVW - 1, covH - 1, 10); c.stroke();
+
+  // 右侧文字
+  let y = top + 26;
+  c.fillStyle = CC.tx; c.font = F(27, "700");
+  tL.forEach((ln, i) => { c.fillText(ln, rx, y + i * 36); });
+  y += tL.length * 36;
+  if (zL.length) {
+    c.fillStyle = CC.dim; c.font = F(15);
+    zL.forEach((ln, i) => c.fillText(ln, rx, y + 16 + i * 23));
+    y += zL.length * 23 + 4;
+  }
+  if (d.au) { c.fillStyle = CC.dim; c.font = F(14); c.fillText(d.au, rx, y + 16); y += 24; }
+  if (mL.length) {
+    c.fillStyle = CC.acc; c.font = F(14, "600");
+    mL.forEach((ln, i) => c.fillText(ln, rx, y + 16 + i * 22));
+  }
+
+  // 分隔线
+  c.strokeStyle = CC.line; c.beginPath();
+  c.moveTo(PAD, priceTop - 14); c.lineTo(W - PAD, priceTop - 14); c.stroke();
+
+  // 价格行
+  let py = priceTop + 8;
+  const vMaxW = W - PAD - 74 - PAD;
+  d.lines.forEach(([k, v]) => {
+    const isLow = /史低/.test(v);
+    c.font = F(15, isLow ? "600" : "400");
+    const segs2 = isLow ? _wrap(c, v, W - 2 * PAD) : _wrap(c, v, vMaxW);
+    c.font = F(14, "600"); c.fillStyle = isLow ? CC.grn : CC.dim;
+    if (k) c.fillText(k, PAD, py + 15);
+    c.font = F(15, isLow ? "600" : "400"); c.fillStyle = isLow ? CC.grn : CC.tx;
+    const vx = isLow ? PAD : PAD + 74;
+    segs2.forEach((ln, i) => c.fillText(ln, vx, py + 15 + i * lineH));
+    py += lineH * segs2.length;
+  });
+
+  // 底部
+  c.fillStyle = CC.dim; c.font = F(12);
+  c.fillText("价格抓取于 " + (META.stamp || "") + " · 以官网实时为准", PAD, H - 34);
+  c.fillStyle = CC.acc; c.font = F(12, "600");
+  c.fillText("lzdqvqb.github.io/rdhd", PAD, H - 16);
+  c.fillStyle = CC.dim; c.font = F(12);
+  c.textAlign = "right";
+  c.fillText("本图由 RIDI 2026 图录生成 · 邮箱 1462688766@qq.com", W - PAD, H - 16);
+  c.textAlign = "left";
+
+  return await new Promise(r => cv.toBlob(r, "image/png"));
+}
+async function _saveBlob(blob, name) {
+  const isMobile = /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+                   (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform));
+  if (!isMobile && window.showSaveFilePicker) {
+    try {
+      const h = await window.showSaveFilePicker({
+        suggestedName: name,
+        types: [{ description: "PNG 图片", accept: { "image/png": [".png"] } }]
+      });
+      const w = await h.createWritable();
+      await w.write(blob); await w.close();
+      toast("已保存：" + name);
+      return;
+    } catch (e) { if (e && e.name === "AbortError") return; }
+  }
+  try {
+    const file = new File([blob], name, { type: "image/png" });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      await navigator.share({ files: [file], title: name });
+      return;
+    }
+  } catch (e) { if (e && e.name === "AbortError") return; }
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  toast("已保存到下载目录：" + name);
+}
+async function saveLb() {
+  const d = LB_SAVE;
+  if (!d) return;
+  const btn = document.getElementById("lbsave");
+  const old = btn.textContent;
+  btn.disabled = true; btn.textContent = "生成中…";
+  try {
+    const blob = await _renderLbCard(d);
+    const kind = (META.cz && META.cz[d.cd]) || (d.sec && d.sec.name) || "详情";
+    await _saveBlob(blob, d.title + "（" + kind + "）.png");
+  } catch (e) {
+    toast("生成失败：" + ((e && e.message) || e));
+  } finally {
+    btn.disabled = false; btn.textContent = old;
+  }
+}
+
 function closeLb() { lb.classList.remove("on"); document.body.style.overflow = ""; }
 document.getElementById("lbClose").onclick = closeLb;
 lb.addEventListener("click", e => { if (e.target === lb) closeLb(); });
