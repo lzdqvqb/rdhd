@@ -82,9 +82,9 @@ jobs:
             catch { await github.rest.issues.createLabel({ owner, repo, name: "alert", color: "d93f0b" }); }
             const { data: open } = await github.rest.issues.listForRepo({ owner, repo, state: "open", labels: "alert" });
             if (open.length) {
-              await github.rest.issues.createComment({ owner, repo, issue_number: open[0].number, body });
+              await github.rest.issues.createComment({ owner, repo, issue_number: open[0].number, body: "@" + owner + "\n\n" + body });
             } else {
-              await github.rest.issues.create({ owner, repo, title, body, labels: ["alert"] });
+              await github.rest.issues.create({ owner, repo, title, body: "@" + owner + "\n\n" + body, labels: ["alert"], assignees: [owner] });
             }
 
       - name: 正常就关掉旧告警
