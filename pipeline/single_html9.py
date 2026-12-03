@@ -2279,7 +2279,24 @@ function _coverProxy() {
     return localStorage.getItem("ridi_cp") || "";
   } catch (e) { return ""; }
 }
+const COVER_LOCAL = "/rdhd-covers/c/";
+async function _fetchDataURL(url) {
+  try {
+    const r = await fetch(url, { cache: "force-cache" });
+    if (!r.ok) return "";
+    const b = await r.blob();
+    if (!b || b.size < 512) return "";
+    return await new Promise(res => {
+      const fr = new FileReader();
+      fr.onload = () => res(String(fr.result || ""));
+      fr.onerror = () => res("");
+      fr.readAsDataURL(b);
+    });
+  } catch (e) { return ""; }
+}
 async function _coverDataURL(id) {
+  const du = await _fetchDataURL(COVER_LOCAL + id + ".webp");
+  if (du) return du;
   const cp = _coverProxy();
   if (!cp) return "";
   try {
@@ -2460,8 +2477,8 @@ function _stripAt(css) {
 const SNAP_W = 720;
 const SNAP_CSS = ".lbcard{width:720px !important;max-width:none !important;max-height:none !important;" +
   "overflow:visible !important;box-shadow:none !important;border-radius:12px !important}" +
-  ".lbcard img{width:236px !important;height:auto !important;max-height:340px !important;" +
-  "object-fit:cover !important;object-position:center top !important}" +
+  ".lbcard img{width:236px !important;height:340px !important;max-height:340px !important;" +
+  "object-fit:cover !important;object-position:center top !important;border-radius:10px !important}" +
   ".lbinfo{gap:7px !important;font-size:14px !important}" +
   ".lbinfo h3{font-size:19px !important;line-height:1.4 !important}" +
   ".lbinfo .zh{font-size:14px !important}.lbinfo .au{font-size:12.5px !important}" +
