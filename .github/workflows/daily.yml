@@ -127,8 +127,8 @@ jobs:
             try { await github.rest.issues.getLabel({ owner, repo, name: "alert" }); }
             catch { await github.rest.issues.createLabel({ owner, repo, name: "alert", color: "d93f0b" }); }
             const { data: open } = await github.rest.issues.listForRepo({ owner, repo, state: "open", labels: "alert" });
-            if (open.length) { await github.rest.issues.createComment({ owner, repo, issue_number: open[0].number, body }); }
-            else { await github.rest.issues.create({ owner, repo, title: "⚠️ 每日更新失败", body, labels: ["alert"] }); }
+            if (open.length) { await github.rest.issues.createComment({ owner, repo, issue_number: open[0].number, body: "@" + owner + "\n\n" + body }); }
+            else { await github.rest.issues.create({ owner, repo, title: "⚠️ 每日更新失败", body: "@" + owner + "\n\n" + body, labels: ["alert"], assignees: [owner] }); }
 
       - name: 成功则关闭告警
         if: success()
