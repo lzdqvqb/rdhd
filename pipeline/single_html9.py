@@ -2504,7 +2504,8 @@ async function _snapLbCard(d) {
       cimg.replaceWith(ph);
     }
   }
-  clone.style.cssText = "position:fixed;left:-99999px;top:0;width:" + SNAP_W + "px";
+  clone.style.cssText = "position:fixed;left:-99999px;top:0;width:" + SNAP_W + "px;" +
+    "max-height:none!important;height:auto!important;overflow:visible!important";
   document.body.appendChild(clone);
   const H = Math.max(160, clone.offsetHeight);
   document.body.removeChild(clone);
