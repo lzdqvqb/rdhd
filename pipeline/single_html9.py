@@ -898,6 +898,55 @@ print("total", total, "lineup", line_total, "multi", multi, "nocover", nocover)
 for s in secs:
     print("  %-12s %-8s %-10s %d" % (s["g"], s["mid"] or "-", s["name"], s["n"]))
 
+# ── 网络小说分区：unit=='화' 的条目按话计价；unit=='권' 的换成同名 화 版 ──
+_wn_swap = _wn_own = _wn_miss = 0
+if os.path.exists(os.path.join(_HERE, "wnovel.json")) and os.path.exists(os.path.join(_HERE, "unit.json")):
+    _WN = json.load(open(os.path.join(_HERE, "wnovel.json"), encoding="utf-8"))
+    _UN = json.load(open(os.path.join(_HERE, "unit.json"), encoding="utf-8"))
+    for _s in secs:
+        if _s.get("key") not in ("fan_s", "rom_s", "rofan_s", "bl_s"):
+            continue
+        _items = _s.get("items") or []
+        for _i, _it in enumerate(_items):
+            _b = str(_it.get("b") or "")
+            _v = _WN.get(_b)
+            _own = False
+            if not _v:
+                _u = _UN.get(_b)
+                if _u and _u[0] == "화":
+                    _v = [_b] + list(_u[:9])
+                    _own = True
+            if not (_v and _v[1] == "화"):
+                _wn_miss += 1
+                continue
+            _nit = dict(_it)
+            _tot = _v[2] or 0
+            _free = _v[3] or 0
+            _reg = _v[4] or 0
+            _cur = _v[5] or 0
+            _paid = _tot - _free if _tot > _free else max(1, _tot)
+            _nit["b"] = int(_v[0]) if str(_v[0]).isdigit() else _v[0]
+            _nit["cd"] = "s"
+            _nit["n"] = _tot
+            _nit["p"] = int(round(_cur / _paid)) if _cur else None
+            _nit["rp"] = int(round(_reg / _paid)) if _reg else None
+            _nit["dp"] = 0
+            _nit["stot"] = _cur or None
+            _nit["sreg"] = _reg or _cur or None
+            _nit["rt"] = int(round(_v[6] / _paid)) if _v[6] else None
+            _nit["rtp"] = int(round(_v[7] / _paid)) if _v[7] else None
+            _nit["rd"] = _v[8] or 3
+            for _k in ("xbp", "xbr", "xbd", "xbn", "xrp", "xrr", "xrd", "xrn", "xrdy", "smin", "smax", "f",
+                       "pl", "plk", "pld", "plp", "ple", "plu", "pll", "ev", "ek",
+                       "hp", "hk", "hd", "hdp", "he", "hu", "hl"):
+                _nit.pop(_k, None)
+            _items[_i] = _nit
+            if _own:
+                _wn_own += 1
+            else:
+                _wn_swap += 1
+    print("wnovel_swap", _wn_swap, "wnovel_own", _wn_own, "wnovel_miss", _wn_miss)
+
 # 限时 0 元租赁 / 限时折扣活动：最终统一按电子书标注（序列化前，避免被后续 code_of 覆盖）
 _ev_like = 0
 for _s in secs:
@@ -1528,7 +1577,7 @@ function card(it, sec, opts) {
   const th = img ? '<img loading="lazy" decoding="async" src="' + img + '" alt="">' : '<div class="ph">无封面</div>';
   const rt = ratingHtml(it, sec);
   const pick = (opts && opts.pick) ? '<span class="selbox' + (state.pick.has(k) ? " on" : "") + '">' + (state.pick.has(k) ? "✓" : "") + "</span>" : "";
-  return '<article class="card" data-k="' + esc(k) + '">' +
+  return '<article class="card" data-k="' + esc(k) + '" data-sec="' + esc(sec.key) + '">' +
     '<button class="th" data-k="' + esc(k) + '" title="点击放大封面">' + th +
       pick + "</button>" +
     '<button class="fav' + (on ? " on" : "") + '" data-k="' + esc(k) + '" title="收藏 / 取消收藏">' + (on ? "♥" : "♡") + "</button>" +
@@ -1988,7 +2037,7 @@ document.addEventListener("click", e => {
   }
 
   const th = e.target.closest(".th");
-  if (th) { openLb(th.dataset.k); return; }
+  if (th) { const c0 = th.closest(".card"); openLb(th.dataset.k, c0 && c0.dataset.sec); return; }
 
   const tt = e.target.closest(".tt");
   if (tt) { const h = byKey[tt.dataset.k]; if (h) copyText(h.it.t, "书名已复制：" + h.it.t); return; }
@@ -2013,11 +2062,12 @@ function toggleFav(k) {
 
 /* 灯箱 */
 const lb = document.getElementById("lb");
-function openLb(k) {
+function openLb(k, secKey) {
   const h = byKey[k];
   if (!h) return;
+  const sec = (secKey && SECTIONS.find(x => x.key === secKey)) || h.sec;
   const it = h.it, img = document.getElementById("lbimg");
-  const _ihwa = it.cd === "w";
+  const _ihwa = it.cd === "w" || it.cd === "s";
   const U1 = _ihwa ? "单话" : "单卷";
   const UA = _ihwa ? "全本" : "全卷";
   const UC = _ihwa ? "话" : "卷";
@@ -2034,11 +2084,11 @@ function openLb(k) {
   document.getElementById("lbz").textContent = it.z || "";
   document.getElementById("lba").textContent = it.a || "";
   const metaBits = [];
-  const _cd = it.cd || (h.sec && h.sec.code) || "";
+  const _cd = it.cd || (sec && sec.code) || "";
   if (_cd && META.cz[_cd]) metaBits.push(META.cz[_cd]);
-  else if (h.sec && h.sec.kor) metaBits.push(h.sec.kor);
-  if (it.cd && h.sec && META.cz[h.sec.code] && it.cd !== h.sec.code)
-    metaBits.push("本分区：" + META.cz[h.sec.code]);
+  else if (sec && sec.kor) metaBits.push(sec.kor);
+  if (it.cd && sec && META.cz[sec.code] && it.cd !== sec.code)
+    metaBits.push("本分区：" + META.cz[sec.code]);
   if (it.r) metaBits.push("★ " + it.r);
   document.getElementById("lbm").textContent = metaBits.join(" · ");
   const rows = [];
