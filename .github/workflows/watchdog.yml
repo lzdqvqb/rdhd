@@ -5,6 +5,11 @@ on:
   schedule:
     - cron: "0 */6 * * *"   # 每 6 小时一次
   workflow_dispatch:
+    inputs:
+      force_bad:
+        description: "填 1 可强制触发一次告警（用于验证链路）"
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -21,6 +26,8 @@ jobs:
     steps:
       - name: 检查线上时间戳
         id: chk
+        env:
+          FORCE_BAD: ${{ inputs.force_bad }}
         run: |
           python3 - <<'PY'
           import datetime, os, re, urllib.request
@@ -42,6 +49,10 @@ jobs:
           t = datetime.datetime.strptime(stamp, "%Y-%m-%d %H:%M") - datetime.timedelta(hours=9)
           age = (datetime.datetime.utcnow() - t).total_seconds() / 3600
           print("stamp", stamp, "age_h", round(age, 1))
+          if os.environ.get("FORCE_BAD", "") == "1":
+              print("force_bad")
+              open(out, "a").write("bad=1\nreason=这是一次强制测试告警\n")
+              raise SystemExit(0)
           if age > 36:
               open(out, "a").write("bad=1\nreason=页面时间戳已 %.0f 小时未更新（%s KST）\n" % (age, stamp))
           else:
