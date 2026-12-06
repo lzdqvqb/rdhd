@@ -71,6 +71,44 @@ def norm(s):
 
 rows = json.load(open(DATA_MAIN, encoding="utf-8"))
 
+# 补丁：按官方活动 lineup 核对结果修正（eventfix.json）
+EVF2 = os.path.join(_HERE, "eventfix.json")
+if os.path.exists(EVF2):
+    _ef = json.load(open(EVF2, encoding="utf-8"))
+    _mv = _ef.get("move") or {}
+    _dr = _ef.get("drop") or []
+    _moved = 0
+    for _r in rows:
+        _b = str(_r.get("b_id") or "")
+        if _b and _b in _mv and int(_r.get("eid") or 0) != int(_mv[_b]):
+            _r["eid"] = int(_mv[_b])
+            _r["fix2"] = 1
+            _moved += 1
+    _keep = []
+    _dropped = 0
+    for _r in rows:
+        _hit = False
+        for _d in _dr:
+            if int(_r.get("eid") or 0) != int(_d["eid"]):
+                continue
+            if _d.get("b_id"):
+                if str(_r.get("b_id") or "") == _d["b_id"]:
+                    _hit = True
+                    break
+            elif not _r.get("b_id") and (_r.get("title") or "").strip() == _d.get("title"):
+                _hit = True
+                break
+        if _hit:
+            _dropped += 1
+        else:
+            _keep.append(_r)
+    rows = _keep
+    _added = 0
+    for _a in (_ef.get("add") or []):
+        rows.append(dict(_a))
+        _added += 1
+    print("eventfix moved", _moved, "dropped", _dropped, "added", _added)
+
 # 补丁：第二轮封面匹配结果
 if os.path.exists(FILL2):
     fill = json.load(open(FILL2, encoding="utf-8"))
@@ -541,6 +579,42 @@ for _s in secs:
         _it["ln"] = 0
         _cpair_hit += 1
 print("cpair_hit", _cpair_hit)
+
+# ---- 活动核对补录的书：价格来自 book-api 快照 ----
+_ADDMAP = {}
+try:
+    _ADD_EVF = os.path.join(_HERE, "eventfix.json")
+    if os.path.exists(_ADD_EVF):
+        _ef2 = json.load(open(_ADD_EVF, encoding="utf-8"))
+        for _a in (_ef2.get("add") or []):
+            if _a.get("b_id"):
+                _ADDMAP[str(_a["b_id"])] = _a
+except Exception as _e:
+    print("eventfix add load fail:", type(_e).__name__)
+_afix = 0
+for _s in secs:
+    _items = _s.get("items") or []
+    for _i, _it in enumerate(_items):
+        _a = _ADDMAP.get(_it.get("b") or "")
+        if not _a:
+            continue
+        _it = dict(_it)
+        _items[_i] = _it
+        _sale, _reg, _off = _a.get("sale"), _a.get("reg"), _a.get("off")
+        _cnt = _a.get("book_count") or 1
+        if _sale:
+            _it["p"] = _sale
+            if _reg and _reg > _sale:
+                _it["rp"] = _reg
+            if _off:
+                _it["dp"] = _off
+            if _it.get("n") is None:
+                _it["n"] = _cnt
+            _it["stot"] = _sale * _cnt
+            _it["smin"] = _sale
+            _it["smax"] = _sale
+        _afix += 1
+print("eventfix_price", _afix)
 
 # ---- 文字类分区里实为漫画的条目：换源为文字版，或迁入图画类 ----
 _CP2 = {}
