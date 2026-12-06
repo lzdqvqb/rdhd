@@ -10,8 +10,10 @@ import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
-HTML = r"G:\Deepseek harness工程文件\04-文档与资料\Ridibooks-2026-单文件版\리디-2026-全分类图录.html"
-OUT = r"G:\Deepseek harness工程文件\90-临时实验\ridi-all\bookmeta.json"
+HERE = os.path.dirname(os.path.abspath(__file__))
+HTML = os.path.join(HERE, "리디-2026-全分类图录.html")
+DATA = os.path.join(HERE, "data.json")
+OUT = os.path.join(HERE, "bookmeta.json")
 H = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)", "Referer": "https://ridibooks.com/"}
 THREADS = 8
 lock = threading.Lock()
@@ -29,6 +31,16 @@ def load():
 
 
 def ids():
+    if os.path.exists(DATA):
+        rows = json.load(io.open(DATA, encoding="utf-8"))
+        out = set()
+        for r in rows:
+            if str(r.get("eid")) == "100813":
+                b = str(r.get("b_id") or "")
+                if b.isdigit():
+                    out.add(b)
+        if out:
+            return sorted(out)
     h = io.open(HTML, encoding="utf-8").read()
     i = h.find("SECTIONS = [")
     j = h.find("];", i)
