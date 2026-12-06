@@ -107,7 +107,45 @@ if os.path.exists(EVF2):
     for _a in (_ef.get("add") or []):
         rows.append(dict(_a))
         _added += 1
-    print("eventfix moved", _moved, "dropped", _dropped, "added", _added)
+    # 跨活动保留：官方同一本书参加多个活动时，各分区都放一份
+    _dup = 0
+    _byb = {}
+    for _r in rows:
+        _b = str(_r.get("b_id") or "")
+        if _b:
+            _byb.setdefault(_b, []).append(_r)
+    for _dd in (_ef.get("dup") or []):
+        _b = str(_dd.get("b_id") or "")
+        _eid = int(_dd.get("eid") or 0)
+        if not _b or not _eid:
+            continue
+        if any(int(x.get("eid") or 0) == _eid for x in _byb.get(_b, [])):
+            continue
+        _srcs = _byb.get(_b)
+        if not _srcs:
+            continue
+        _new = dict(_srcs[0])
+        _new["eid"] = _eid
+        _new["fix3"] = 1
+        rows.append(_new)
+        _byb[_b].append(_new)
+        _dup += 1
+    _bp = 0
+    for _r in rows:
+        if int(_r.get("eid") or 0) != 100813:
+            continue
+        if _r.get("bp"):
+            continue
+        _reg = int(_r.get("reg") or 0)
+        _sale = int(_r.get("sale") or _reg)
+        if _reg <= 0:
+            continue
+        _r["bp"] = [int(_r.get("paper") or 0), _reg, _sale, int(_r.get("off") or 0)]
+        _r["p"] = _sale
+        _r["rp"] = _reg
+        _r["dp"] = int(_r.get("off") or 0)
+        _bp += 1
+    print("eventfix moved", _moved, "dropped", _dropped, "added", _added, "dup", _dup, "bp", _bp)
 
 # 补丁：第二轮封面匹配结果
 if os.path.exists(FILL2):
@@ -170,8 +208,13 @@ for key, grp, gkor, gk, mid, name, kor, eid in SPEC:
         fs = sorted(idx.get(k, {code}))
         if len(fs) > 1:
             multi += 1
-        items.append({"b": r.get("b_id") or "", "t": r["title"], "z": r.get("zh") or "",
-                      "a": r.get("author") or "", "f": fs})
+        _it0 = {"b": r.get("b_id") or "", "t": r["title"], "z": r.get("zh") or "",
+                "a": r.get("author") or "", "f": fs}
+        if r.get("set"):
+            _it0["set"] = 1
+        if r.get("bp"):
+            _it0["bp"] = r["bp"]
+        items.append(_it0)
     secs.append({"key": key, "g": grp, "gk": gk, "gkor": gkor, "mid": mid, "name": name,
                  "kor": kor, "code": code, "eid": eid, "n": len(items), "items": items})
 
@@ -1261,6 +1304,7 @@ section.sc{margin-bottom:clamp(22px,2.8vw,34px);scroll-margin-top:calc(var(--hh,
 .chip.alt{border-style:dashed;border-color:#d9a441;color:var(--gold);background:rgba(251,241,221,.95)}
 .chip.line{background:var(--line-c);border-color:transparent;color:#fff;font-weight:600}
 .chip.off{background:#c0392b;border-color:transparent;color:#fff;font-weight:700}
+.chip.set{background:#5b3a8e;color:#fff;border-color:#5b3a8e}
 .chip.ev{background:#6a4bb8;border-color:transparent;color:#fff;font-weight:600}
 .chip.lowd.hit{background:#1f7a4d;border-color:#166b41;color:#fff}
 .chip.lowd{background:#e8f4ee;border-color:#b6ddc8;color:#1f7a4d;font-weight:700}
@@ -1650,6 +1694,7 @@ function chips(it, sec) {
   if (sec.gk === "line") out.push([lineTxt, "line", lineTip + (it.big ? "；本书也收录于主线活动" : "")]);
   else if (sec.gk === "ev") out.push(["活动书", "ev", "来自限时折扣活动" + (it.ln ? "；本书也在限时 0 元租赁里" : "")]);
   else if (it.ln || it.rt === 0) out.push([lineTxt, "line", lineTip + "；本书也出现在限时 0 元租赁活动页"]);
+  if (it.set) out.push(["套装", "set", "官网以套装形式出售，价格是整套价，不是单卷价"]);
   if (it.dp > 0) out.push(["-" + (Math.round(it.dp * 10) / 10) + "%", "off",
     "官网现价 " + won(it.p) + (it.rp ? "（原价 " + won(it.rp) + "）" : "") + " · 抓取时折扣，以官网为准"]);
   if (state.showLow) {
@@ -2227,6 +2272,7 @@ function openLb(k, secKey) {
   document.getElementById("lba").textContent = it.a || "";
   const metaBits = [];
   const _cd = it.cd || (sec && sec.code) || "";
+  if (it.set) metaBits.push("套装");
   if (_cd && META.cz[_cd]) metaBits.push(META.cz[_cd]);
   else if (sec && sec.kor) metaBits.push(sec.kor);
   if (it.cd && sec && META.cz[sec.code] && it.cd !== sec.code)
