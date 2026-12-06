@@ -2040,7 +2040,15 @@ function paintMain(q) {
       shown += list.length;
     }
     if (lastG) html += "</div>";
-    if (!shown) html = '<div class="empty" style="padding:60px 0;text-align:center">没有匹配的作品。换个词，或在左侧勾选更多分类。</div>';
+    if (!shown) {
+      const noData = !SECTIONS.length || SECTIONS.every(s2 => !(s2.items || []).length);
+      html = noData
+        ? '<div class="empty" style="padding:60px 0;text-align:center;line-height:2">' +
+          "书目数据没有加载出来——多半是页面刚更新、浏览器还拿着旧版。<br>" +
+          '<button class="act" onclick="location.replace(location.pathname + \'?v=\' + Date.now())">重新加载</button>' +
+          "</div>"
+        : '<div class="empty" style="padding:60px 0;text-align:center">没有匹配的作品。换个词，或在左侧勾选更多分类。</div>';
+    }
   }
   mainEl.innerHTML = html;
   state.shownMain = shown;
