@@ -755,12 +755,14 @@ for _key in TEXT_KEYS:
             continue
         if _b in _pic_have:
             _wdropped += 1
+            _keep.append(_it)      # 跨活动不去重：原目录也保留
             continue
         _mv = dict(_it)
         _mv["cd"] = _cdx
         _tgt.setdefault("items", []).append(_mv)
         _pic_have.add(_b)
         _wmoved += 1
+        _keep.append(_it)          # 跨活动不去重：原目录也保留
     _s["items"] = _keep
 print("webtoon_moved", _wmoved, "webtoon_dropped", _wdropped)
 
