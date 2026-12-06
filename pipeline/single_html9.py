@@ -295,7 +295,7 @@ print("series2_hit", x2_hit)
 # 限时 0 元租赁排在最前（查阅量最大）
 ORDER = ["line_fan", "line_bl", "line_rom", "line_rof",
          "fan_e", "fan_s", "rom_e", "rom_s", "rofan_e", "rofan_s", "bl_e", "bl_s",
-         "bk_kr", "bk_ot", "light",
+         "bk_kr", "bk_otn", "bk_oto", "light",
          "comic", "webtoon", "blcomic", "blwebtoon"]
 # ---- 书号 -> 作品家族（novel / comic），用于把活动历史按作品类型分开 ----
 _FAM_OF = {}
@@ -867,20 +867,77 @@ if NC3:
 print("hd_hit", hd_hit)
 print("price_hit", price_hit, "low_hit", low_hit, "nc_keys", len(NC), "fill", fill_p, fill_r, fill_s, fill_b, "f7", f7_hit)
 
-# ---- 图书区按官方分类拆分：韩国小说 / 其他 ----
+# ---- 图书区：官网价格框 + 官方分类，再二分 ----
+_BOOKMETA = {}
+try:
+    _bm_path = os.path.join(_HERE, "bookmeta.json")
+    if os.path.exists(_bm_path):
+        _BOOKMETA = json.load(open(_bm_path, encoding="utf-8"))
+except Exception:
+    _BOOKMETA = {}
+print("bookmeta", len(_BOOKMETA))
+
+_NOVEL_KW = ("소설", "문학", "추리", "미스터리", "스릴러", "고전", "희곡", "시나리오")
+
+
+def _is_novel(it_):
+    cat = it_.get("bcat") or ""
+    if cat:
+        return any(k in cat for k in _NOVEL_KW)
+    cats = " ".join(it_.get("cg") or [])
+    if any(k in cats for k in _NOVEL_KW):
+        return True
+    return "소설" in (it_.get("t") or "")
+
+
 _split = []
+_bp_fix = _bp_add = _bp_off = 0
 for s_ in secs:
     if s_["eid"] == 100813 and s_.get("key") == "book":
-        kr, ot = [], []
         for it_ in s_["items"]:
+            m = _BOOKMETA.get(str(it_.get("b") or ""))
+            if not m:
+                continue
+            sale = m.get("sale")
+            reg = m.get("reg")
+            off = m.get("off") or 0
+            paper = m.get("paper")
+            it_["bcat"] = m.get("cat")
+            it_["bp"] = [paper, reg, sale, off]
+            it_.pop("cd", None)
+            if sale:
+                if it_.get("p") != sale:
+                    _bp_fix += 1
+                it_["p"] = sale
+                if reg and reg > sale:
+                    it_["rp"] = reg
+                    it_["dp"] = off or int(round(100.0 * (reg - sale) / reg))
+                else:
+                    it_.pop("rp", None)
+                    it_.pop("dp", None)
+                if paper and paper > sale:
+                    it_["poff"] = int(round(100.0 * (paper - sale) / paper))
+                    _bp_off += 1
+                if paper:
+                    _bp_add += 1
+        kr, otn, oto = [], [], []
+        for it_ in s_["items"]:
+            it_.pop("cd", None)
             cats = " ".join(it_.get("cg") or [])
-            (kr if "한국" in cats else ot).append(it_)
+            if "한국" in cats:
+                kr.append(it_)
+            elif _is_novel(it_):
+                otn.append(it_)
+            else:
+                oto.append(it_)
         a_ = dict(s_, key="bk_kr", name="韩国小说", kor="한국소설", mid="图书", items=kr, n=len(kr))
-        b_ = dict(s_, key="bk_ot", name="其他图书", kor="해외·기타", mid="图书", items=ot, n=len(ot))
-        _split.extend([a_, b_])
+        b_ = dict(s_, key="bk_otn", name="其他小说", kor="해외소설", mid="图书", items=otn, n=len(otn))
+        c_ = dict(s_, key="bk_oto", name="其他", kor="기타", mid="图书", items=oto, n=len(oto))
+        _split.extend([a_, b_, c_])
     else:
         _split.append(s_)
 secs = _split
+print("book_price_fix", _bp_fix, "paper", _bp_add, "paper_off", _bp_off)
 
 line_ids = set()
 for s in secs:
@@ -2103,7 +2160,16 @@ function openLb(k, secKey) {
   if (it.r) metaBits.push("★ " + it.r + (it.rc ? "（" + it.rc + " 人评分）" : ""));
   document.getElementById("lbm").textContent = metaBits.join(" · ");
   const rows = [];
-  if (it.rt != null) {
+  const _bpv = (sec && sec.mid === "图书" && Array.isArray(it.bp)) ? it.bp : null;
+  if (_bpv) {
+    const _pb = _bpv[0], _rg = _bpv[1], _sl = _bpv[2], _of = _bpv[3] || 0;
+    if (_pb) rows.push('<span class="k">价格</span><div class="r"><i>纸质书价格</i><b>' + won(_pb) + "</b></div>");
+    if (_rg) rows.push('<span class="k"></span><div class="r"><i>电子书价格</i><b>' + won(_rg) + "</b></div>");
+    if (_sl) {
+      rows.push('<span class="k"></span><div class="r"><i>销售价格</i><b>' + won(_sl) + "</b>" +
+        ((_of > 0 && _rg > _sl) ? ' <s>' + won(_rg) + '</s> <i class="nw">-' + _of + "%</i>" : "") + "</div>");
+    }
+  } else if (it.rt != null) {
     const free = it.rt === 0;
     const multi = (it.n || 0) > 1;
     const rf = (typeof RENTF === "object" && RENTF && RENTF[it.t]) || null;
@@ -2146,7 +2212,7 @@ function openLb(k, secKey) {
       }
     }
   }
-  if (it.p != null) {
+  if (it.p != null && !_bpv) {
     const d = (it.dp || 0) > 0;
     const lo = (it.smin != null ? it.smin : it.p), hi = (it.smax != null ? it.smax : it.p);
     const range = (lo && hi && lo !== hi) ? (won(lo) + " ~ " + won(hi)) : won(it.p);
