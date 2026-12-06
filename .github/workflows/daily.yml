@@ -49,6 +49,9 @@ jobs:
         if: github.event.inputs.skip_price != 'true'
         run: python pipeline/price.py
 
+      - name: 抓图书区官网价格与分类（book-api，约 3 分钟）
+        run: python pipeline/bookmeta.py
+
       - name: 抓活动 101161（活动下线时自动保留旧数据并跳过）
         run: python pipeline/ev161.py
 
