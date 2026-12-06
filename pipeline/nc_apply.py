@@ -46,7 +46,7 @@ def main():
             it["plk"] = hk
             it["plu"] = hu
             it["pld"] = dp
-            it["ple"] = row.get("ev", "")
+            it["ple"] = ""
             it["hp"] = amount
             it["hk"] = hk
             it["hu"] = hu
