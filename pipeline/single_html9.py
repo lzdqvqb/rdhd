@@ -1742,6 +1742,7 @@ function chips(it, sec) {
       const useCur = cr > 0 && cr >= ar;
       const rate = useCur ? cr : ar;
       const usuf = { "整套": "/套", "每卷": "/卷", "每话": "/话" }[b && b[5] || ""] || "";
+      if (sec.gk === "line2" && kd === "租赁" && useCur && rate < 10) return;
       const label = rate > 0 ? rate + "%" : won(b[1]) + usuf;
       out.push([kd + "史低 " + label, useCur ? "lowd hit" : "lowd",
         (useCur ? "当前" + kd + "折扣 " + cr + "%" : "已知历史最低" + kd + "折扣 " + ar + "%") +
