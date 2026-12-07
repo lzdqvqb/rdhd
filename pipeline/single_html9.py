@@ -1167,6 +1167,15 @@ if os.path.exists(_EXP):
         for _add in (_ex.get(_s2.get("key")) or []):
             _b = str(_add.get("b") or "")
             if _b and _b in _have:
+                if _add.get("force"):
+                    for _x in (_s2.get("items") or []):
+                        if str(_x.get("b") or "") == _b:
+                            for _k in ("t", "z", "a", "cg", "cd", "n", "p", "smin", "smax",
+                                       "stot", "sreg", "xbp", "xbr", "xbn", "r", "rc"):
+                                if _k in _add:
+                                    _x[_k] = _add[_k]
+                            _exn += 1
+                            break
                 continue
             _s2.setdefault("items", []).append(dict(_add))
             _have.add(_b)
@@ -1638,13 +1647,17 @@ const state = {
 SECTIONS.forEach(s => state.cap[s.key] = PAGE);
 
 const byKey = {};
-SECTIONS.forEach(s => s.items.forEach(it => { byKey[keyOf(it)] = { it: it, sec: s }; }));
+SECTIONS.forEach(s => s.items.forEach(it => { const _k = keyOf(it, s); byKey[_k] = { it: it, sec: s }; if (!byKey[keyOf(it)]) byKey[keyOf(it)] = { it: it, sec: s }; }));
 
 function readStore() {
   let d = null;
   try { d = JSON.parse(localStorage.getItem(LS) || "null"); } catch (e) {}
   if (!d || typeof d !== "object") d = {};
   if (!d.fav || typeof d.fav !== "object") d.fav = {};
+  Object.keys(d.fav).forEach(_fk => {
+    if (_fk.indexOf("|") >= 0) return;
+    Object.keys(byKey).forEach(_bk => { if (_bk.endsWith("|" + _fk)) d.fav[_bk] = 1; });
+  });
   if (!Object.keys(d.fav).length) {
     try {
       const old = JSON.parse(localStorage.getItem(OLD_FAV) || "[]");
@@ -1716,7 +1729,7 @@ addEventListener("pagehide", saveNow);
 document.addEventListener("visibilitychange", () => { if (document.hidden) saveNow(); });
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-function keyOf(it) { if (it._k) return it._k; it._k = it.b || ("x" + (it.t + it.a).split("").reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7)); return it._k; }
+function keyOf(it, sec) { if (!it._k) it._k = it.b || ("x" + (it.t + it.a).split("").reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7)); return sec ? (sec.key + "|" + it._k) : it._k; }
 const urlOf = it => it.b ? "https://ridibooks.com/books/" + it.b : "https://ridibooks.com/search?q=" + encodeURIComponent(it.t);
 const COVER_SZ = ["medium", "large", "xlarge", "xxlarge"];
 const szIdx = () => Math.min(3, (state.scale || 0) + (devicePixelRatio >= 2 ? 1 : 0));
@@ -1805,7 +1818,7 @@ function ratingHtml(it) {
 }
 
 function card(it, sec, opts) {
-  const k = keyOf(it), on = !!state.fav[k], img = imgOf(it);
+  const k = keyOf(it, sec), on = !!state.fav[k], img = imgOf(it);
   const th = img ? '<img loading="lazy" decoding="async" src="' + img + '" alt="">' : '<div class="ph">无封面</div>';
   const rt = ratingHtml(it, sec);
   const pick = (opts && opts.pick) ? '<span class="selbox' + (state.pick.has(k) ? " on" : "") + '">' + (state.pick.has(k) ? "✓" : "") + "</span>" : "";
