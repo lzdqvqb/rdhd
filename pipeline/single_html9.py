@@ -1627,6 +1627,18 @@ body.nogo .acts .go{display:none}
 </div>
 <div id="toast"></div>
 
+<script>
+window.addEventListener("load", function () {
+  function fillHdr() {
+    var e = document.getElementById("hdrMeta");
+    if (!e || typeof SECTIONS === "undefined") return;
+    var t = SECTIONS.reduce(function (a, x) { return a + x.items.length; }, 0);
+    e.textContent = t.toLocaleString() + " 册 · " + SECTIONS.length + " 个分类";
+  }
+  fillHdr();
+  setTimeout(fillHdr, 50);
+});
+</script>
 <footer>
   数据抓取于 2026-12-01 · 共 <b id="totalvis">—</b> 册 · 当前视图 <b id="viewname">全部</b><br>
   封面与作品页链接均指向 Ridibooks 官方 CDN · 中文译名仅供参考 · 收藏与阅读位置只保存在本机浏览器
