@@ -1569,7 +1569,7 @@ body.nogo .acts .go{display:none}
     <button class="icobtn" id="tocToggle" title="展开/收起目录">☰ 目录</button>
     <div class="brand">
       <b><span id="sitetitle">RIDI 2026 年度大降价 · 全分类作品图录</span></b>
-      <span class="sub1">메가 마크다운 · 24,298 册 · 18 个分类 · <em>中文译名仅供参考</em></span>
+      <span class="sub1">메가 마크다운 · <b id="hdrMeta">—</b> · <em>中文译名仅供参考</em></span>
       <span class="sub2" id="upd">数据更新 __BUILD_STAMP__ · <b class="warn">非实时更新，价格与折扣可能有误，请以官方售价为准</b></span>
     </div>
     <input id="q" type="search" placeholder="搜韩语原名 / 中文译名 / 作者" autocomplete="off">
@@ -1628,7 +1628,7 @@ body.nogo .acts .go{display:none}
 <div id="toast"></div>
 
 <footer>
-  数据抓取于 2026-12-01 · 共 <b id="totalvis">24,298</b> 册 · 当前视图 <b id="viewname">全部</b><br>
+  数据抓取于 2026-12-01 · 共 <b id="totalvis">—</b> 册 · 当前视图 <b id="viewname">全部</b><br>
   封面与作品页链接均指向 Ridibooks 官方 CDN · 中文译名仅供参考 · 收藏与阅读位置只保存在本机浏览器
   <div class="disc">声明：本页为非官方的书目检索辅助页面，仅为提供活动购买检索便利，不提供任何内容下载、不涉及任何盈利行为，与 리디주식회사（RIDI Corp.）及其关联方无隶属或合作关系。页面所展示的作品名称、作者、封面、评分等著作权与商标权归原权利人所有；如有权利人提出下架要求，将立即移除相关内容。</div>
   <div class="disc"><b>时效性说明：</b>本页面为静态快照，<b>并非实时更新</b>；价格、折扣、活动资格都可能在打开页面的这一刻已经变化，页面内容仅供参考，<b>下单前请以 Ridibooks 官网显示的售价与条款为准</b>。若发现价格与官网不一致，以官网为准。</div>
@@ -2040,6 +2040,10 @@ function applyNow(rebuild) {
   favEl.hidden = true; mainEl.hidden = false;
   if (rebuild === false && mainEl.dataset.painted === "1" && mainEl.dataset.q === q) {
     document.getElementById("totalvis").textContent = state.shownMain.toLocaleString();
+  if (document.getElementById("hdrMeta")) {
+    const _t = SECTIONS.reduce((a, x) => a + x.items.length, 0);
+    document.getElementById("hdrMeta").textContent = _t.toLocaleString() + " 册 · " + SECTIONS.length + " 个分类";
+  }
     document.getElementById("viewname").textContent = q ? "搜索「" + state.q + "」" : "全部";
     return;
   }
