@@ -2234,15 +2234,21 @@ document.addEventListener("click", e => {
     let list = state.q ? sec.items.filter(it => match(it, state.q)) : sec.items;
     list = order(applyScope(list));
     const oldCap = state.cap[key] || PAGE, newCap = oldCap + STEP;
-    const grid = more.parentNode.querySelector(".grid");
-    const box = document.createElement("div");
-    box.innerHTML = list.slice(oldCap, newCap).map(it => card(it, sec)).join("");
-    const frag = document.createDocumentFragment();
-    while (box.firstChild) frag.appendChild(box.firstChild);
-    grid.appendChild(frag);
     state.cap[key] = newCap;
-    if (list.length > newCap) more.textContent = "显示更多（还有 " + (list.length - newCap) + " 册）";
-    else more.remove();
+    const el = document.getElementById("sec-" + key);
+    if (el) {
+      const tmp = document.createElement("div");
+      tmp.innerHTML = sectionHtml(sec, list, false);
+      const fresh = tmp.firstElementChild;
+      if (fresh) el.replaceWith(fresh);
+    } else {
+      const grid = more.parentNode.querySelector(".grid");
+      const box = document.createElement("div");
+      box.innerHTML = list.slice(oldCap, newCap).map(it => card(it, sec)).join("");
+      const frag = document.createDocumentFragment();
+      while (box.firstChild) frag.appendChild(box.firstChild);
+      grid.appendChild(frag);
+    }
     saveLater();
     return;
   }
@@ -2858,9 +2864,15 @@ function buildScaleBar() {
           '<u>限时 0 元租赁与限时折扣活动两个分区里的书一律按电子书标注</u>' +
         "</div></div></div>";
 
-  function repaint() {
-    state.cap = {}; SECTIONS.forEach(s2 => state.cap[s2.key] = PAGE);
+  function repaint(keepCap) {
+    if (!keepCap) { state.cap = {}; SECTIONS.forEach(s2 => state.cap[s2.key] = PAGE); }
+    const _sy = window.scrollY || document.documentElement.scrollTop || 0;
+    const _my = mainEl.scrollTop || 0;
     paintMain(state.q); mainEl.dataset.painted = "1"; saveLater();
+    if (keepCap) requestAnimationFrame(() => {
+      window.scrollTo(0, _sy);
+      mainEl.scrollTop = _my;
+    });
   }
   document.getElementById("scopeseg").addEventListener("click", e => {
     const b = e.target.closest("button");
@@ -2888,7 +2900,7 @@ function buildScaleBar() {
     if (!b) return;
     state.sort = b.dataset.s;
     document.querySelectorAll("#sortseg button").forEach(x => x.classList.toggle("on", x.dataset.s === state.sort));
-    repaint();
+    repaint(true);
   });
   document.getElementById("zhseg").addEventListener("click", e => {
     const b = e.target.closest("button");
