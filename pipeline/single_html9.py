@@ -1174,8 +1174,8 @@ if os.path.exists(_EXP):
                 if _add.get("force"):
                     for _x in (_s2.get("items") or []):
                         if str(_x.get("b") or "") == _b:
-                            for _k in ("t", "z", "a", "cg", "cd", "n", "p", "smin", "smax",
-                                       "stot", "sreg", "xbp", "xbr", "xbn", "r", "rc"):
+                            for _k in ("t", "z", "a", "cg", "cd", "n", "p", "smin", "smax", "stot", "sreg",
+                                       "xbp", "xbr", "xbn", "r", "rc", "rt", "rtp", "rd", "rp", "dp", "f"):
                                 if _k in _add:
                                     _x[_k] = _add[_k]
                             _exn += 1
