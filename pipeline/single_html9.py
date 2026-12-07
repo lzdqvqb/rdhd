@@ -2455,7 +2455,7 @@ function openLb(k, secKey) {
   let pb = ['<div class="lpg">' + rows.join("") + "</div>"];
   const L2 = [];
   if (it.pl) L2.push([it.plk === "대여" ? "租赁" : "收藏", it.pl, it.pld || it.plp || 0,
-    (it.ple || "") + " 活动期", "活动档案" + (it.plu ? " · " + it.plu : "")]);
+    (it.ple ? it.ple + " 活动期" : "活动档案"), (it.ple ? "活动档案" + (it.plu ? " · " + it.plu : "") : (it.plu ? it.plu : ""))]);
   if (it.hp) L2.push([it.hk === "대여" ? "租赁" : "收藏", it.hp, it.hd || it.hdp || 0,
     (it.hc ? it.hc + " 次活动" : "历届活动"), "历届活动记录"]);
   const B2 = {};
