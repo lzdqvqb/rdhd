@@ -1157,6 +1157,22 @@ for _s in secs:
         _ev_like += 1
 print("ebook_only", _ev_like)
 
+# 活动页遗漏书补录（extra_items.json: secKey -> [item...]，已在分区里的跳过）
+_EXP = os.path.join(_HERE, "extra_items.json")
+if os.path.exists(_EXP):
+    _ex = json.load(open(_EXP, encoding="utf-8"))
+    _exn = 0
+    for _s2 in secs:
+        _have = {str(x.get("b") or "") for x in (_s2.get("items") or [])}
+        for _add in (_ex.get(_s2.get("key")) or []):
+            _b = str(_add.get("b") or "")
+            if _b and _b in _have:
+                continue
+            _s2.setdefault("items", []).append(dict(_add))
+            _have.add(_b)
+            _exn += 1
+    print("extra_items_added", _exn)
+
 DATA = json.dumps(secs, ensure_ascii=False, separators=(",", ":"))
 STAMP = _dt.now(_tz(_td(hours=9))).strftime("%Y-%m-%d %H:%M") + "（韩国时间）"
 META = json.dumps({"cz": CODE_ZH, "gm": GROUP_META, "stamp": STAMP}, ensure_ascii=False, separators=(",", ":"))
