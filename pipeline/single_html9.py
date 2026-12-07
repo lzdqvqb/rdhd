@@ -56,7 +56,7 @@ LINE_SPEC = [
 GROUP_META = {
     "限时 0 元租赁 第二批": {
         "kor": "웹소설 0원 대여 2차",
-        "desc": "原文活动名《[웹소설 0원 대여] 2026 리디 메가 마크다운 미리보기》第 2 波（原文 2차）· 借阅期 7 天 · 与第一批分成两个目录，互不混排",
+        "desc": "原文活动名《[웹소설 0원 대여] 2026 리디 메가 마크다운 미리보기》第 2 波（原文 2차）· 借阅期 7 天 · 12.18 起转为套装售卖",
         "url": "https://ridibooks.com/event/100854",
         "link": "查看活动页：限时 0 元租赁 第二批",
     },
@@ -1748,16 +1748,19 @@ function match(it, q) {
 
 function chips(it, sec) {
   const out = [];
+  const isWeb = sec.key === "webtoon" || sec.key === "blwebtoon";
   const partFree = (it.rt === 0 && (it.n || 0) > 1);
   const lineTxt = partFree ? "部分0元租赁" : "0元租赁";
   const lineTip = partFree ? "官网免费租赁只覆盖部分卷（如第 1、2 卷），并非全部"
     : "整本可 0 元租赁";
-  if (sec.gk === "line" || sec.gk === "line2") {
-    const _l2 = sec.gk === "line2" ? "（第二批）" : "";
-    out.push([lineTxt, "line", lineTip + _l2 + (it.big ? "；本书也收录于主线活动" : "")]);
+  if (!isWeb) {
+    if (sec.gk === "line" || sec.gk === "line2") {
+      const _l2 = sec.gk === "line2" ? "（第二批）" : "";
+      out.push([lineTxt, "line", lineTip + _l2 + (it.big ? "；本书也收录于主线活动" : "")]);
+    }
+    else if (sec.gk === "ev") out.push(["活动书", "ev", "来自限时折扣活动" + (it.ln ? "；本书也在限时 0 元租赁里" : "")]);
+    else if (it.ln || it.rt === 0) out.push([lineTxt, "line", lineTip + "；本书也出现在限时 0 元租赁活动页"]);
   }
-  else if (sec.gk === "ev") out.push(["活动书", "ev", "来自限时折扣活动" + (it.ln ? "；本书也在限时 0 元租赁里" : "")]);
-  else if (it.ln || it.rt === 0) out.push([lineTxt, "line", lineTip + "；本书也出现在限时 0 元租赁活动页"]);
   if (it.set) out.push([it.set === "系列" ? "系列" : (it.set === "合本" ? "合本" : "套装"), "set",
     it.set === "系列" ? "官网以系列整体上架，点官网按钮搜索该系列"
       : (it.set === "合本" ? "活动页把多部作品合成一条，官网没有单独定价，点官网按钮搜索该合本"
@@ -1781,6 +1784,7 @@ function chips(it, sec) {
       const useCur = cr > 0 && cr >= ar;
       const rate = useCur ? cr : ar;
       const usuf = { "整套": "/套", "每卷": "/卷", "每话": "/话" }[b && b[5] || ""] || "";
+      if (isWeb && kd === "租赁") return;
       if (sec.gk === "line2" && kd === "租赁" && useCur && rate < 10) return;
       const label = rate > 0 ? rate + "%" : won(b[1]) + usuf;
       out.push([kd + "史低 " + label, useCur ? "lowd hit" : "lowd",
@@ -2905,7 +2909,7 @@ function buildScaleBar() {
           '<div class="lgr"><i class="chip alt">漫画</i><u>灰色＝该书在这个分区的售卖形式与分区原分类不同，鼠标悬停可看具体说明</u></div>' +
           '<b class="lgsub">说明</b>' +
           '<u>史低标签由「显示设置 → 史低折扣」控制开关；点击封面显示具体金额与来源（活动档案／历届活动记录）</u>' +
-          '<u>限时 0 元租赁与限时折扣活动两个分区里的书一律按电子书标注</u>' +
+          '<u>限时 0 元租赁与限时折扣活动两个分区里的书一律为电子书</u>' +
         "</div></div></div>";
 
   function repaint(keepCap) {
