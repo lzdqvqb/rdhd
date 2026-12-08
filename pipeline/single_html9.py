@@ -1791,9 +1791,9 @@ function chips(it, sec) {
     ["租赁", "收藏"].forEach(kd => {
       const b = lbest[kd];
       const cr = curRate[kd] || 0;
-      if (!b && cr <= 0) return;
+      if (!b) return;
       const ar = b ? (b[2] || 0) : 0;
-      const useCur = cr > 0 && cr >= ar;
+      const useCur = ar > 0 && cr >= ar;
       const rate = useCur ? cr : ar;
       const usuf = { "整套": "/套", "每卷": "/卷", "每话": "/话" }[b && b[5] || ""] || "";
       if (isWeb && kd === "租赁") return;
@@ -2484,9 +2484,9 @@ function openLb(k, secKey) {
   ["租赁", "收藏"].forEach(kd => {
     const b = B2[kd];
     const cr = CR2[kd] || 0;
-    if (!b && cr <= 0) return;
+    if (!b) return;
     const ar = b ? (b[2] || 0) : 0;
-    const useCur = cr > 0 && cr >= ar;
+    const useCur = ar > 0 && cr >= ar;
     const rate = useCur ? cr : ar;
     const head = '<span class="lp">' + kd + "史低 " + (rate > 0 ? rate + "%" : won(b[1])) + "</span>";
     let tail;
