@@ -840,6 +840,16 @@ for _k, _v in A2_MX.items():
     NC3[_k] = [_v.get("dp") or 0, _v.get("p"), _v.get("kind"), _v.get("c") or 0,
                EV_DATE.get(_v.get("ev"), _v.get("ev")), _v.get("unit")]
 
+LOWH = {}
+_LH_F = _pick("lowhist.json", os.path.join(os.path.dirname(os.path.abspath(__file__)), "lowhist.json"))
+if _LH_F:
+    try:
+        import json as _json
+        LOWH = _json.load(open(_LH_F, encoding="utf-8"))
+        print("lowhist", len(LOWH))
+    except Exception as _e:
+        print("lowhist load fail:", type(_e).__name__)
+
 NORM_LOOSE = re.compile(r"개정판|완전판|외전|합본|특별판|무삭제|19금|\s|\[|\]|\(|\)|（|）|\||·|:|-")
 def _loose(x):
     return NORM_LOOSE.sub("", (x or "").lower())
@@ -934,6 +944,13 @@ for s_ in secs:
             if got:
                 it_["f7"] = 1
                 f7_hit += 1
+        _lh = LOWH.get(b_ or "")
+        if _lh:
+            for _k1, _k2, _vv in (("pld", "plp", _lh.get("rent")), ("hd", "hdp", _lh.get("buy"))):
+                if _vv:
+                    _cur = max(it_.get(_k1) or 0, it_.get(_k2) or 0)
+                    if _cur < _vv:
+                        it_[_k1] = _vv
         _cd = code_of(it_.get("b"))
         if _cd:
             it_["cd"] = _cd
@@ -1793,7 +1810,7 @@ function chips(it, sec) {
       const cr = curRate[kd] || 0;
       if (!b) return;
       const ar = b ? (b[2] || 0) : 0;
-      const useCur = ar > 0 && cr >= 10 && (cr - ar) >= 10;
+      const useCur = ar > 0 && cr >= 10 && cr > ar;
       const rate = useCur ? cr : ar;
       const usuf = { "整套": "/套", "每卷": "/卷", "每话": "/话" }[b && b[5] || ""] || "";
       if (isWeb && kd === "租赁") return;
@@ -1802,7 +1819,7 @@ function chips(it, sec) {
       out.push([kd + "史低 " + label, useCur ? "lowd hit" : "lowd",
         (useCur ? "当前" + kd + "折扣 " + cr + "%" : "已知历史最低" + kd + "折扣 " + ar + "%") +
         (b ? "；档案记录 " + won(b[1]) + (ar > 0 ? "（" + ar + "%）" : "") + " · " + b[3] : "") +
-        (useCur ? "。当前折扣比档案低 10 个百分点以上" : "。当前折扣未明显低于档案，仅供参考")]);
+        (useCur ? "。当前折扣已达到或超过历史最低折扣" : "。当前折扣未达到历史最低，仅供参考")]);
     });
   }
   if (it.cd || sec.code) {
@@ -2486,7 +2503,7 @@ function openLb(k, secKey) {
     const cr = CR2[kd] || 0;
     if (!b) return;
     const ar = b ? (b[2] || 0) : 0;
-    const useCur = ar > 0 && cr >= 10 && (cr - ar) >= 10;
+    const useCur = ar > 0 && cr >= 10 && cr > ar;
     const rate = useCur ? cr : ar;
     const head = '<span class="lp">' + kd + "史低 " + (rate > 0 ? rate + "%" : won(b[1])) + "</span>";
     let tail;
