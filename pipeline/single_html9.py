@@ -2199,16 +2199,16 @@ function buildToc() {
       if (!m.name) {
         m.items.forEach(s => {
           h += '<label class="sub" data-for="' + s.key + '"><input type="checkbox"' + (state.sel.has(s.key) ? " checked" : "") + ' data-key="' + s.key +
-            '"><span>' + esc(s.name) + '</span><i id="n-' + s.key + '">' + s.n + "</i></label>";
+            '"><span>' + esc(s.name) + '</span><i id="n-' + s.key + '">' + s.items.length + "</i></label>";
         });
       } else {
         h += '<details class="mid" open data-keys="' + m.items.map(s => s.key).join(",") + '"><summary>' +
-          "<span>" + esc(m.name) + "</span><em>" + m.items.reduce((a, b) => a + b.n, 0) + "</em>" +
+          "<span>" + esc(m.name) + "</span><em>" + m.items.reduce((a, b) => a + b.items.length, 0) + "</em>" +
           '<button class="gtog" data-keys="' + m.items.map(s => s.key).join(",") + '" title="全选 / 全不选">全选</button>' +
           '<span class="arw"></span></summary><div class="mids">';
         m.items.forEach(s => {
           h += '<label class="sub" data-for="' + s.key + '"><input type="checkbox"' + (state.sel.has(s.key) ? " checked" : "") + ' data-key="' + s.key +
-            '"><span>' + esc(s.name) + '</span><i id="n-' + s.key + '">' + s.n + "</i></label>";
+            '"><span>' + esc(s.name) + '</span><i id="n-' + s.key + '">' + s.items.length + "</i></label>";
         });
         h += "</div></details>";
       }
