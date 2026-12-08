@@ -1793,7 +1793,7 @@ function chips(it, sec) {
       const cr = curRate[kd] || 0;
       if (!b) return;
       const ar = b ? (b[2] || 0) : 0;
-      const useCur = ar > 0 && cr >= ar;
+      const useCur = ar > 0 && cr >= 10 && (cr - ar) >= 10;
       const rate = useCur ? cr : ar;
       const usuf = { "整套": "/套", "每卷": "/卷", "每话": "/话" }[b && b[5] || ""] || "";
       if (isWeb && kd === "租赁") return;
@@ -1802,7 +1802,7 @@ function chips(it, sec) {
       out.push([kd + "史低 " + label, useCur ? "lowd hit" : "lowd",
         (useCur ? "当前" + kd + "折扣 " + cr + "%" : "已知历史最低" + kd + "折扣 " + ar + "%") +
         (b ? "；档案记录 " + won(b[1]) + (ar > 0 ? "（" + ar + "%）" : "") + " · " + b[3] : "") +
-        (useCur ? "。当前折扣已不低于这个折扣" : "。与当前折扣无关，仅供参考")]);
+        (useCur ? "。当前折扣比档案低 10 个百分点以上" : "。当前折扣未明显低于档案，仅供参考")]);
     });
   }
   if (it.cd || sec.code) {
@@ -2486,7 +2486,7 @@ function openLb(k, secKey) {
     const cr = CR2[kd] || 0;
     if (!b) return;
     const ar = b ? (b[2] || 0) : 0;
-    const useCur = ar > 0 && cr >= ar;
+    const useCur = ar > 0 && cr >= 10 && (cr - ar) >= 10;
     const rate = useCur ? cr : ar;
     const head = '<span class="lp">' + kd + "史低 " + (rate > 0 ? rate + "%" : won(b[1])) + "</span>";
     let tail;
