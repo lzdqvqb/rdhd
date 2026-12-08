@@ -1787,7 +1787,7 @@ function chips(it, sec) {
       "历届活动" + (it.hc ? " " + it.hc + " 次" : "") + (it.hu ? " · " + it.hu : ""), "hp", it.hu || ""]);
     const lbest = {};
     lows.forEach(x => { if (!lbest[x[0]] || x[1] < lbest[x[0]][1]) lbest[x[0]] = x; });
-    const curRate = { "租赁": Math.max(it.rtd || 0, it.xrd || 0), "收藏": it.dp || 0 };
+    const curRate = { "租赁": Math.max(_rtdOk(it) || 0, it.xrd || 0), "收藏": it.dp || 0 };
     ["租赁", "收藏"].forEach(kd => {
       const b = lbest[kd];
       const cr = curRate[kd] || 0;
@@ -1826,8 +1826,8 @@ function priceHtml(it) {
   }
   if (it.rt != null) {
     const free = it.rt === 0;
-    const d = (it.rtd || 0) > 0;
-    bits.push('<span class="pb' + (d ? " off" : "") + '">' + (free ? '租赁 <span class="free">免费</span>' : "租赁 " + won(it.rt) + (d ? " -" + it.rtd + "%" : "")) +
+    const _rd = _rtdOk(it); const d = (_rd || 0) > 0;
+    bits.push('<span class="pb' + (d ? " off" : "") + '">' + (free ? '租赁 <span class="free">免费</span>' : "租赁 " + won(it.rt) + (d ? " -" + _rd + "%" : "")) +
       (it.rd ? " · " + it.rd + "天" : "") + "</span>");
   }
   if (!bits.length && (it.n || 0) > 1 && it.stot != null) {
@@ -2090,7 +2090,7 @@ function order(list) {
   return arr;
 }
 
-function isDisc(it) { return (it.dp || 0) > 0 || (it.rtd || 0) > 0; }
+function isDisc(it) { return (it.dp || 0) > 0 || (_rtdOk(it) || 0) > 0; }
 function _rtdOk(it) {
   const v = it.rtd;
   return (typeof v === "number" && v > 0 && v < 100) ? v : null;
@@ -2480,7 +2480,7 @@ function openLb(k, secKey) {
     (it.hc ? it.hc + " 次活动" : "历届活动"), "历届活动记录"]);
   const B2 = {};
   L2.forEach(x => { if (!B2[x[0]] || x[1] < B2[x[0]][1]) B2[x[0]] = x; });
-  const CR2 = { "租赁": Math.max(it.rtd || 0, it.xrd || 0), "收藏": it.dp || 0 };
+  const CR2 = { "租赁": Math.max(_rtdOk(it) || 0, it.xrd || 0), "收藏": it.dp || 0 };
   ["租赁", "收藏"].forEach(kd => {
     const b = B2[kd];
     const cr = CR2[kd] || 0;
