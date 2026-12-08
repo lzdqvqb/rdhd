@@ -2010,7 +2010,7 @@ function syncTocCounts(q) {
     const el = document.getElementById("n-" + sec.key);
     if (el) {
       const n = q ? sec.items.filter(it => match(it, q)).length : sec.n;
-      el.textContent = q ? n + " / " + sec.n : sec.n;
+      el.textContent = q ? n + " / " + sec.items.length : sec.items.length;
       const lab = el.closest(".sub");
       if (lab) lab.classList.toggle("off", !state.sel.has(sec.key));
     }
@@ -2091,6 +2091,10 @@ function order(list) {
 }
 
 function isDisc(it) { return (it.dp || 0) > 0 || (it.rtd || 0) > 0; }
+function _rtdOk(it) {
+  const v = it.rtd;
+  return (typeof v === "number" && v > 0 && v < 100) ? v : null;
+}
 function plCur(it) {
   if (!it.pl) return null;
   return it.plk === "대여" ? (it.rt == null ? null : it.rt) : (it.p == null ? null : it.p);
