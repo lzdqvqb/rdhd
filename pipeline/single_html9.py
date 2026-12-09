@@ -1587,9 +1587,55 @@ body.nogo .acts .go{display:none}
   border-radius:6px;cursor:pointer;color:var(--dim)}
 .bk button:hover{color:var(--acc);border-color:#bcd0f2}
 .sub2 .warn{color:#a97d5f;font-weight:500;font-size:10.5px}
+/* ===== 开屏动画（burst） ===== */
+#bz{position:fixed;inset:0;z-index:99999;display:none;cursor:pointer;overscroll-behavior:contain}
+#bz.on{display:grid}
+#bz .bzs{position:relative;display:grid;place-items:center;min-height:100%;padding:6vmin 4vmin;overflow:hidden;
+  background:radial-gradient(70% 60% at 50% 42%,#fffdf0 0%,#fff6cc 55%,#ffeeb4 100%);
+  animation:bzIn .28s ease-out both}
+#bz.out .bzs{animation:bzOut .3s ease-in both}
+@keyframes bzIn{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:none}}
+@keyframes bzOut{to{opacity:0;transform:scale(1.04)}}
+#bz .bzrays{position:absolute;left:50%;top:44%;width:180vmax;height:180vmax;translate:-50% -50%;pointer-events:none;
+  background:repeating-conic-gradient(from 0deg,rgba(255,214,0,.30) 0deg 2.4deg,rgba(255,214,0,0) 2.4deg 7deg);
+  mask-image:radial-gradient(circle,#000 10%,rgba(0,0,0,.45) 38%,transparent 66%);
+  -webkit-mask-image:radial-gradient(circle,#000 10%,rgba(0,0,0,.45) 38%,transparent 66%);
+  animation:bzSpin 70s linear infinite}
+@keyframes bzSpin{to{transform:rotate(1turn)}}
+#bz .bzfw{position:absolute;inset:8% 5% 10% 5%;filter:drop-shadow(0 14px 26px rgba(232,16,43,.22));
+  animation:bzLife 9s cubic-bezier(.36,.07,.19,.97) infinite;will-change:transform}
+#bz .bzf{position:absolute;inset:0;background:#e8102b}
+#bz .bzfi{position:absolute;inset:0;background:#ffd400;transform:scale(.9)}
+#bz .bzfi::after{content:"";position:absolute;inset:0;
+  background:radial-gradient(60% 55% at 50% 45%,#fff0a0 0%,rgba(255,240,160,0) 70%)}
+@keyframes bzLife{
+  0%,100%{transform:scale(1) translate(0,0) rotate(0)}
+  38%{transform:scale(1.012) translate(0,-.35%) rotate(0)}
+  85.6%{transform:scale(1.018)}
+  86.6%{transform:scale(1.02) translate(-.7%,.45%) rotate(-.7deg)}
+  88%{transform:scale(1.02) translate(.9%,-.5%) rotate(.8deg)}
+  89.4%{transform:scale(1.018) translate(-.45%,.6%) rotate(-.3deg)}
+  91%,100%{transform:scale(1) translate(0,0) rotate(0)}}
+#bz .bzw{position:relative;z-index:3;display:flex;flex-direction:column;align-items:center;text-align:center;
+  font-weight:900;line-height:1.2;font-size:clamp(2.2rem,13vw,11rem);
+  animation:bzPulse 4.2s ease-in-out infinite;
+  filter:drop-shadow(0 0 .016em #fff) drop-shadow(0 0 .045em #fff) drop-shadow(0 .022em .016em rgba(20,20,20,.5))}
+@keyframes bzPulse{0%,100%{transform:scale(1) rotate(0)}50%{transform:scale(1.028) rotate(-.5deg)}}
+#bz .bzw>span{display:block;width:max-content}
+#bz .bzch{display:inline-block;color:transparent;
+  background-image:linear-gradient(100deg,#ff1f6b 0%,#ff8a00 14%,#ffe500 28%,#6dff3a 42%,#00e8ff 56%,#8a6bff 70%,#ff38cc 84%,#ff1f6b 100%);
+  background-size:200% 100%;-webkit-background-clip:text;background-clip:text;-webkit-text-stroke:.05em #141414;
+  paint-order:stroke fill;transform:rotate(var(--r,0deg)) translateY(var(--y,0));
+  animation:bzFlow 2.4s linear infinite;animation-delay:var(--d,0s)}
+@keyframes bzFlow{to{background-position:200% 50%}}
+#bz .bzhint{position:absolute;left:0;right:0;bottom:max(14px,env(safe-area-inset-bottom));text-align:center;
+  font:600 12.5px/1.4 "Microsoft YaHei","PingFang SC",sans-serif;color:#8a3b00;opacity:.72;z-index:4;letter-spacing:.02em}
+@media (max-width:560px){#bz .bzfw{inset:8% 3% 10% 3%}#bz .bzw{font-size:clamp(1.5rem,10.5vw,3.4rem);padding:0 2vmin}#bz .bzw>span{max-width:100%}#bz .bzhint{font-size:13px}}
+@media (prefers-reduced-motion:reduce){#bz .bzrays,#bz .bzfw,#bz .bzw,#bz .bzch{animation:none!important}}
 </style>
 </head>
 <body>
+<div id="bz" role="dialog" aria-label="公告"><div class="bzs"><div class="bzrays"></div><div class="bzfw"><div class="bzf" id="bzf"></div><div class="bzfi" id="bzfi"></div></div><div class="bzw"><span class="bwl">大促第二批</span><span class="bwl">书目已更新</span></div><div class="bzhint">点一下任意处关闭</div></div></div>
 <div id="boot"><div class="bt">RIDI 2026 年度大降价 · 全分类作品图录</div><div class="bs">载入中…</div></div>
 <header>
   <div class="hbar">
@@ -1665,6 +1711,48 @@ window.addEventListener("load", function () {
   fillHdr();
   setTimeout(fillHdr, 50);
 });
+
+(function(){
+  var bz=document.getElementById('bz'); if(!bz) return;
+  var f=document.getElementById('bzf'), fi=document.getElementById('bzfi');
+  if(f&&fi){
+    var N=30,cx=50,cy=50,pts=[];
+    for(var i=0;i<N*2;i++){var r=(i%2===0)?50:43,a=-Math.PI/2+(Math.PI*i)/N;
+      pts.push((cx+r*Math.cos(a)).toFixed(2)+'% '+(cy+r*Math.sin(a)).toFixed(2)+'%');}
+    var sh='polygon('+pts.join(',')+')'; f.style.clipPath=sh; fi.style.clipPath=sh;
+  }
+  var A=[-4,3,-2.5,4,-3.5,2,-1.6,3.2,-3,2.6], Y=[2,-3,1.4,-2,3,-1.2,2.4,-2.6,1.6,-3.4], base=0;
+  [].forEach.call(bz.querySelectorAll('.bwl'),function(el){
+    var t=(el.textContent||'').trim(); el.textContent='';
+    for(var i=0;i<t.length;i++){
+      var c=document.createElement('span'); c.className='bzch'; c.textContent=t.charAt(i);
+      var k=base+i;
+      c.style.setProperty('--r',A[k%A.length]+'deg');
+      c.style.setProperty('--y',Y[k%Y.length]+'%');
+      c.style.setProperty('--d','-'+(k*0.17).toFixed(2)+'s');
+      el.appendChild(c);
+    }
+    base+=4;
+  });
+  var KEY='rd_bz_seen_v1';
+  function show(){ bz.classList.remove('out'); bz.classList.add('on'); document.body.style.overflow='hidden'; }
+  function hide(){
+    bz.classList.add('out'); document.body.style.overflow='';
+    setTimeout(function(){ bz.classList.remove('on','out'); },320);
+    try{ localStorage.setItem(KEY,'1'); }catch(e){}
+  }
+  bz.addEventListener('click',hide);
+  document.addEventListener('keydown',function(e){
+    if(e.key==='Escape'&&bz.classList.contains('on')) hide();
+  });
+  document.addEventListener('click',function(e){
+    var t=e.target&&e.target.closest?e.target.closest('#bzb'):null;
+    if(t){ e.preventDefault(); e.stopPropagation(); show(); }
+  },true);
+  var first=false; try{ first=!localStorage.getItem(KEY); }catch(e){ first=true; }
+  if(first) setTimeout(show,900);
+})();
+
 </script>
 <footer>
   数据抓取于 __BUILD_STAMP__ · 共 <b id="totalvis">—</b> 册 · 当前视图 <b id="viewname">全部</b><br>
@@ -2941,6 +3029,7 @@ function buildScaleBar() {
           '<div class="tf"><span>官网按钮</span>' + seg("goseg", [["0", "显示"], ["1", "隐藏"]], state.hideGo ? "1" : "0", "g") + "</div>" +
         "</div></details>" +
       '<div class="lgw">' +
+        '<button class="lgb" id="bzb">公告</button>' +
         '<button class="lgb" id="lgb" aria-expanded="false">标签说明</button>' +
         '<div class="lgp" id="lgp" hidden>' +
           '<b>封面上的标签</b>' +
