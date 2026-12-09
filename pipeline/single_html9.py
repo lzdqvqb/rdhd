@@ -1203,16 +1203,45 @@ if os.path.exists(_EXP):
             _exn += 1
     print("extra_items_added", _exn)
 
+# —— 折扣自洽化：dp 必须能被「官网价」或「价格差」证明，否则清零 ——
+def _num(v):
+    try:
+        return int(float(v))
+    except Exception:
+        return 0
+
+_PRICE = {}
+try:
+    _PRICE = json.load(io.open(os.path.join(HERE, "price.json"), encoding="utf-8"))
+except Exception:
+    _PRICE = {}
+
 DP_FIXED = 0
+DP_ZERO = 0
 for _sec in secs:
     for _it in _sec["items"]:
-        _dp = _it.get("dp") or 0
-        _plp = _it.get("plp") or 0
-        _st, _sr = _it.get("stot") or 0, _it.get("sreg") or 0
-        if _dp > 0 and _plp > 0 and _dp == _plp and _st and _st == _sr:
-            _it["dp"] = 0
+        _b = str(_it.get("b") or "")
+        _dp = _num(_it.get("dp"))
+        _pj = _PRICE.get(_b) if _b else None
+        if _pj and _num(_pj.get("p")) > 0:
+            _p2, _rp2, _dp2 = _num(_pj.get("p")), _num(_pj.get("rp")), _num(_pj.get("dp"))
+            _it["p"] = _p2
+            if _rp2:
+                _it["rp"] = _rp2
+            _it["dp"] = _dp2 if (_dp2 and _p2 and _rp2 and _rp2 > _p2) else 0
+        else:
+            _p2, _rp2 = _num(_it.get("p")), _num(_it.get("rp"))
+            _st, _sr = _num(_it.get("stot")), _num(_it.get("sreg"))
+            if _rp2 and _p2 and _rp2 > _p2:
+                _it["dp"] = int(round((1 - _p2 / float(_rp2)) * 100))
+            else:
+                _it["dp"] = 0
+        _now = _num(_it.get("dp"))
+        if _dp and not _now:
+            DP_ZERO = DP_ZERO + 1
+        elif _dp and _now and abs(_now - _dp) > 2:
             DP_FIXED = DP_FIXED + 1
-print("dp_fixed", DP_FIXED)
+print("dp_fixed", DP_FIXED, "dp_zeroed", DP_ZERO)
 DATA = json.dumps(secs, ensure_ascii=False, separators=(",", ":"))
 STAMP = _dt.now(_tz(_td(hours=9))).strftime("%Y-%m-%d %H:%M") + "（韩国时间）"
 META = json.dumps({"cz": CODE_ZH, "gm": GROUP_META, "stamp": STAMP}, ensure_ascii=False, separators=(",", ":"))
