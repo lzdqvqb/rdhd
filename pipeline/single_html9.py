@@ -1203,6 +1203,16 @@ if os.path.exists(_EXP):
             _exn += 1
     print("extra_items_added", _exn)
 
+DP_FIXED = 0
+for _sec in secs:
+    for _it in _sec["items"]:
+        _dp = _it.get("dp") or 0
+        _plp = _it.get("plp") or 0
+        _st, _sr = _it.get("stot") or 0, _it.get("sreg") or 0
+        if _dp > 0 and _plp > 0 and _dp == _plp and _st and _st == _sr:
+            _it["dp"] = 0
+            DP_FIXED = DP_FIXED + 1
+print("dp_fixed", DP_FIXED)
 DATA = json.dumps(secs, ensure_ascii=False, separators=(",", ":"))
 STAMP = _dt.now(_tz(_td(hours=9))).strftime("%Y-%m-%d %H:%M") + "（韩国时间）"
 META = json.dumps({"cz": CODE_ZH, "gm": GROUP_META, "stamp": STAMP}, ensure_ascii=False, separators=(",", ":"))
