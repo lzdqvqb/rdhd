@@ -1234,6 +1234,8 @@ for _sec in secs:
             _st, _sr = _num(_it.get("stot")), _num(_it.get("sreg"))
             if _rp2 and _p2 and _rp2 > _p2:
                 _it["dp"] = int(round((1 - _p2 / float(_rp2)) * 100))
+            elif _st and _sr and _sr > _st:
+                _it["dp"] = int(round((1 - _st / float(_sr)) * 100))
             else:
                 _it["dp"] = 0
         _now = _num(_it.get("dp"))
