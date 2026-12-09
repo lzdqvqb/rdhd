@@ -1764,12 +1764,12 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) saveN
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 function keyOf(it, sec) { if (!it._k) it._k = it.b || ("x" + (it.t + it.a).split("").reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7)); return sec ? (sec.key + "|" + it._k) : it._k; }
-const urlOf = it => (it.set || it.q)
+const urlOf = it => it.lnk ? it.lnk : (it.set || it.q)
   ? "https://ridibooks.com/search?q=" + encodeURIComponent(it.q || it.t)
   : (it.b ? "https://ridibooks.com/books/" + it.b : "https://ridibooks.com/search?q=" + encodeURIComponent(it.t));
 const COVER_SZ = ["medium", "large", "xlarge", "xxlarge"];
 const szIdx = () => Math.min(3, (state.scale || 0) + (devicePixelRatio >= 2 ? 1 : 0));
-const imgOf = it => { const b = it.cb || it.b; return b ? "https://img.ridicdn.net/cover/" + b + "/" + COVER_SZ[szIdx()] : ""; };
+const imgOf = it => { const b = it.cov || it.cb || it.b; return b ? "https://img.ridicdn.net/cover/" + b + "/" + COVER_SZ[szIdx()] : ""; };
 function match(it, q) {
   if (!it._s) it._s = (it.t + "\u0001" + it.z + "\u0001" + it.a).toLowerCase();
   return it._s.indexOf(q) >= 0;
@@ -1790,7 +1790,8 @@ function chips(it, sec) {
     else if (sec.gk === "ev") out.push(["活动书", "ev", "来自限时折扣活动" + (it.ln ? "；本书也在限时 0 元租赁里" : "")]);
     else if (it.ln || it.rt === 0) out.push([lineTxt, "line", lineTip + "；本书也出现在限时 0 元租赁活动页"]);
   }
-  if (it.set) out.push([it.set === "系列" ? "系列" : (it.set === "合本" ? "合本" : "套装"), "set",
+  if (it.set === "系列丛书") out.push(["系列丛书", "set", "官网按系列/合集整包上架，没有单品页，点官网按钮跳该系列页"]);
+  else if (it.set) out.push([it.set === "系列" ? "系列" : (it.set === "合本" ? "合本" : "套装"), "set",
     it.set === "系列" ? "官网以系列整体上架，点官网按钮搜索该系列"
       : (it.set === "合本" ? "活动页把多部作品合成一条，官网没有单独定价，点官网按钮搜索该合本"
         : "官网以套装形式出售，价格是整套价")]);
@@ -2396,7 +2397,7 @@ function openLb(k, secKey) {
   document.getElementById("lba").textContent = it.a || "";
   const metaBits = [];
   const _cd = it.cd || (sec && sec.code) || "";
-  if (it.set) metaBits.push(it.set === "系列" ? "系列" : (it.set === "合本" ? "合本" : "套装"));
+  if (it.set) metaBits.push(it.set === "系列丛书" ? "系列丛书" : (it.set === "系列" ? "系列" : (it.set === "合本" ? "合本" : "套装")));
   if (_cd && META.cz[_cd]) metaBits.push(META.cz[_cd]);
   else if (sec && sec.kor) metaBits.push(sec.kor);
   if (it.cd && sec && META.cz[sec.code] && it.cd !== sec.code)
@@ -2405,8 +2406,8 @@ function openLb(k, secKey) {
   document.getElementById("lbm").textContent = metaBits.join(" · ");
   const rows = [];
   const _bpv = (sec && sec.mid === "图书" && Array.isArray(it.bp)) ? it.bp : null;
-  if (it.set === "合本" || it.set === "系列") {
-    rows.push('<div class="lsetnote">' + (it.set === "系列" ? "系列条目" : "合本条目") +
+  if (it.set === "合本" || it.set === "系列" || it.set === "系列丛书") {
+    rows.push('<div class="lsetnote">' + (it.set === "系列丛书" ? "系列丛书条目" : (it.set === "系列" ? "系列条目" : "合本条目")) +
       '：活动页把多部作品列成一行，官网不单独标价，点「打开官网 ↗」按书名搜索</div>');
   }
   else if (_bpv) {
