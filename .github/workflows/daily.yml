@@ -46,7 +46,22 @@ jobs:
 
       - name: 抓现价（22k 次 book-api，约 10–15 分钟）
         if: github.event.inputs.skip_price != 'true'
-        run: python pipeline/price.py
+        env:
+          RIDI_PRICE_FORCE: "1"
+        run: |
+          cp pipeline/price.json /tmp/price.prev.json 2>/dev/null || true
+          python pipeline/price.py
+          python - <<'PY'
+          import io, json, os, sys
+          old = json.load(io.open("/tmp/price.prev.json", encoding="utf-8")) if os.path.exists("/tmp/price.prev.json") else {}
+          new = json.load(io.open("pipeline/price.json", encoding="utf-8"))
+          ok = sum(1 for v in new.values() if not v.get("err"))
+          print("prev=%d new=%d ok=%d" % (len(old), len(new), ok))
+          if old and len(new) < len(old) * 0.9:
+              print("FAIL: 抓价结果比上一版少 10%% 以上，疑似中断，保留旧数据"); sys.exit(1)
+          if old and ok < len(old) * 0.8:
+              print("FAIL: 成功条数过低，保留旧数据"); sys.exit(1)
+          PY
 
       - name: 抓活动 101161（活动下线时自动保留旧数据并跳过）
         run: python pipeline/ev161.py
