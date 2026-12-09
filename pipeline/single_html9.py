@@ -1222,6 +1222,8 @@ TPL = r"""<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="preconnect" href="https://img.ridicdn.net" crossorigin>
+<link rel="dns-prefetch" href="https://img.ridicdn.net">
 <title>RIDI 2026 年度大降价 · 全分类作品图录</title>
 <style>
 :root{
