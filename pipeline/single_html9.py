@@ -2117,7 +2117,7 @@ function plCur(it) {
   if (!it.pl) return null;
   return it.plk === "대여" ? (it.rt == null ? null : it.rt) : (it.p == null ? null : it.p);
 }
-function isLow(it) { const c = plCur(it); return c != null && c > 0 && c <= it.pl; }
+function isLow(it) { return (it.pl || 0) > 0 || (it.hp || 0) > 0; }
 function applyScope(list) {
   if (state.scope === "dl") return list.filter(isDisc);
   if (state.scope === "low") return list.filter(isLow);
@@ -2940,11 +2940,13 @@ function buildScaleBar() {
           '<div class="lgr"><i class="chip off">-30%</i><u>当前的折扣比例</u></div>' +
           '<div class="lgr"><i class="chip lowd">租赁史低 30%</i><u>已知历史最低租赁价对应的折扣</u></div>' +
           '<div class="lgr"><i class="chip lowd">收藏史低 30%</i><u>已知历史最低收藏价对应的折扣</u></div>' +
-          '<div class="lgr"><i class="chip lowd hit">租赁史低 30%</i><u>深绿＝当前价已经到或低于这个史低价</u></div>' +
+          
           '<b class="lgsub">售卖形式</b>' +
           '<div class="lgr"><i class="chip own">电子书</i><u>该书在这个分区以电子书出售（标签以分区为单位，不是官网类型）</u></div>' +
           '<div class="lgr"><i class="chip own">网漫</i><u>以网漫出售，按「话」计价：灯箱显示单话／全本</u></div>' +
           '<div class="lgr"><i class="chip alt">漫画</i><u>灰色＝该书在这个分区的售卖形式与分区原分类不同，鼠标悬停可看具体说明</u></div>' +
+          '<b class="lgsub">范围「史低」</b>' +
+          '<u>筛出历史存在史低折扣的书，不代表现在折扣；当前是否已到史低看封面上的史低标签</u>' +
           '<b class="lgsub">说明</b>' +
           '<u>史低标签由「显示设置 → 史低折扣」控制开关；点击封面显示具体金额与来源（活动档案／历届活动记录）</u>' +
           '<u>限时 0 元租赁与限时折扣活动两个分区里的书一律为电子书</u>' +
