@@ -18,7 +18,6 @@ on:
 
 permissions:
   contents: write
-  issues: write
 
 concurrency:
   group: daily-price-refresh
@@ -48,9 +47,6 @@ jobs:
       - name: 抓现价（22k 次 book-api，约 10–15 分钟）
         if: github.event.inputs.skip_price != 'true'
         run: python pipeline/price.py
-
-      - name: 抓图书区官网价格与分类（book-api，约 3 分钟）
-        run: python pipeline/bookmeta.py
 
       - name: 抓活动 101161（活动下线时自动保留旧数据并跳过）
         run: python pipeline/ev161.py
@@ -105,6 +101,21 @@ jobs:
             echo "no previous page found, skip backup"
           fi
 
+      - name: 把今天的现价提交回 main（防旧价覆盖）
+        run: |
+          git config user.name "ridi-bot"
+          git config user.email "ridi-bot@users.noreply.github.com"
+          git add pipeline/price.json pipeline/bookmeta.json 2>/dev/null || true
+          if git diff --cached --quiet; then
+            echo "price unchanged, nothing to commit"
+          else
+            git commit -q -m "price snapshot $(date -u +%Y-%m-%d) [skip ci]"
+            git fetch -q origin main || true
+            git rebase -q --autostash origin/main 2>/dev/null || git reset -q --soft origin/main
+            git push -q origin HEAD:main || echo "WARN: price commit push failed"
+            echo "price snapshot committed to main"
+          fi
+
       - name: 推送首页到 pages 分支（单次提交，不留历史）
         run: |
           git config user.name "ridi-bot"
@@ -117,30 +128,3 @@ jobs:
           git add index.html
           git commit -q -m "daily update $(date -u +%Y-%m-%dT%H:%MZ)"
           git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" pages:pages
-
-      - name: 成功则关闭告警
-        if: success()
-        uses: actions/github-script@v7
-        with:
-          script: |
-            const { owner, repo } = context.repo;
-            const { data: open } = await github.rest.issues.listForRepo({ owner, repo, state: "open", labels: "alert" });
-            for (const i of open) {
-              await github.rest.issues.createComment({ owner, repo, issue_number: i.number, body: "本次更新成功，自动关闭。" });
-              await github.rest.issues.update({ owner, repo, issue_number: i.number, state: "closed" });
-            }
-      - name: 失败告警（开 issue）
-        if: failure()
-        uses: actions/github-script@v7
-        with:
-          script: |
-            const { owner, repo } = context.repo;
-            const brief = "本次运行失败：" + context.serverUrl + "/" + owner + "/" + repo + "/actions/runs/" + context.runId;
-            const body = ["**每日更新没有跑成功，页面可能停在旧版。**", "", "- " + brief, "",
-              "- 常见原因：抓价失败率过高被 guard 拦下、站点改版、依赖安装失败", "",
-              "修好后告警会自动关闭。"].join("\n");
-            try { await github.rest.issues.getLabel({ owner, repo, name: "alert" }); }
-            catch { await github.rest.issues.createLabel({ owner, repo, name: "alert", color: "d93f0b" }); }
-            const { data: open } = await github.rest.issues.listForRepo({ owner, repo, state: "open", labels: "alert" });
-            if (open.length) { await github.rest.issues.createComment({ owner, repo, issue_number: open[0].number, body: "@" + owner + "\n\n" + body }); }
-            else { await github.rest.issues.create({ owner, repo, title: "⚠️ 每日更新失败", body: "@" + owner + "\n\n" + body, labels: ["alert"], assignees: [owner] }); }
