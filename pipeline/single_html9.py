@@ -1587,6 +1587,7 @@ body.nogo .acts .go{display:none}
   border-radius:6px;cursor:pointer;color:var(--dim)}
 .bk button:hover{color:var(--acc);border-color:#bcd0f2}
 .sub2 .warn{color:#a97d5f;font-weight:500;font-size:10.5px}
+.sec{content-visibility:auto;contain-intrinsic-size:auto 900px}
 /* ===== 开屏动画（burst） ===== */
 #bz{position:fixed;inset:0;z-index:99999;display:none;cursor:pointer;overscroll-behavior:contain}
 #bz.on{display:grid}
@@ -1624,13 +1625,14 @@ body.nogo .acts .go{display:none}
 #bz .bzw>span{display:block;width:max-content}
 #bz .bzch{display:inline-block;color:transparent;
   background-image:linear-gradient(100deg,#ff1f6b 0%,#ff8a00 14%,#ffe500 28%,#6dff3a 42%,#00e8ff 56%,#8a6bff 70%,#ff38cc 84%,#ff1f6b 100%);
-  background-size:200% 100%;-webkit-background-clip:text;background-clip:text;-webkit-text-stroke:.05em #141414;
-  paint-order:stroke fill;transform:rotate(var(--r,0deg)) translateY(var(--y,0));
+  background-size:200% 100%;-webkit-background-clip:text;background-clip:text;
+  -webkit-text-stroke:.022em #141414;paint-order:stroke fill;
+  transform:rotate(var(--r,0deg)) translateY(var(--y,0));
   animation:bzFlow 2.4s linear infinite;animation-delay:var(--d,0s)}
 @keyframes bzFlow{to{background-position:200% 50%}}
 #bz .bzhint{position:absolute;left:0;right:0;bottom:max(14px,env(safe-area-inset-bottom));text-align:center;
   font:600 12.5px/1.4 "Microsoft YaHei","PingFang SC",sans-serif;color:#8a3b00;opacity:.72;z-index:4;letter-spacing:.02em}
-@media (max-width:560px){#bz .bzfw{inset:8% 3% 10% 3%}#bz .bzw{font-size:clamp(1.5rem,10.5vw,3.4rem);padding:0 2vmin}#bz .bzw>span{max-width:100%}#bz .bzhint{font-size:13px}}
+@media (max-width:560px){#bz .bzfw{inset:8% 3% 10% 3%}#bz .bzw{font-size:clamp(1.4rem,10vw,3.2rem);padding:0;width:100%;max-width:100%}#bz .bzw>span{max-width:100%}#bz .bzhint{font-size:13px}}
 @media (prefers-reduced-motion:reduce){#bz .bzrays,#bz .bzfw,#bz .bzw,#bz .bzch{animation:none!important}}
 </style>
 </head>
@@ -1750,7 +1752,7 @@ window.addEventListener("load", function () {
     if(t){ e.preventDefault(); e.stopPropagation(); show(); }
   },true);
   var first=false; try{ first=!localStorage.getItem(KEY); }catch(e){ first=true; }
-  if(first) setTimeout(show,900);
+  if(first) show();
 })();
 
 </script>
