@@ -1944,11 +1944,10 @@ function chips(it, sec) {
       const cr = curRate[kd] || 0;
       if (!b) return;
       const ar = b ? (b[2] || 0) : 0;
-      const useCur = ar > 0 && cr >= 10 && cr > ar;
+      const useCur = ar > 0 && cr >= 10 && cr >= ar;
       const rate = useCur ? cr : ar;
       const usuf = { "整套": "/套", "每卷": "/卷", "每话": "/话" }[b && b[5] || ""] || "";
       if (isWeb && kd === "租赁") return;
-      if (sec.gk === "line2" && kd === "租赁" && useCur && rate < 10) return;
       const label = rate > 0 ? rate + "%" : won(b[1]) + usuf;
       out.push([kd + "史低 " + label, useCur ? "lowd hit" : "lowd",
         (useCur ? "当前" + kd + "折扣 " + cr + "%" : "已知历史最低" + kd + "折扣 " + ar + "%") +
@@ -2251,9 +2250,27 @@ function plCur(it) {
   return it.plk === "대여" ? (it.rt == null ? null : it.rt) : (it.p == null ? null : it.p);
 }
 function isLow(it) { return (it.pl || 0) > 0 || (it.hp || 0) > 0; }
-function applyScope(list) {
+// 当前是否正处在史低价：与卡片深绿判定完全同源，保证「筛出来的都变色」
+function atLow(it, sec) {
+  const isWeb = !!sec && (sec.key === "webtoon" || sec.key === "blwebtoon");
+  const lows = [];
+  if (it.pl) lows.push([it.plk === "대여" ? "租赁" : "收藏", it.pl, it.pld || it.plp || 0]);
+  if (it.hp) lows.push([it.hk === "대여" ? "租赁" : "收藏", it.hp, it.hd || it.hdp || 0]);
+  if (!lows.length) return false;
+  const lbest = {};
+  lows.forEach(x => { if (!lbest[x[0]] || x[1] < lbest[x[0]][1]) lbest[x[0]] = x; });
+  const curRate = { "租赁": Math.max(_rtdOk(it) || 0, it.xrd || 0), "收藏": it.dp || 0 };
+  for (const kd of ["租赁", "收藏"]) {
+    const b = lbest[kd]; if (!b) continue;
+    if (isWeb && kd === "租赁") continue;
+    const cr = curRate[kd] || 0, ar = b[2] || 0;
+    if (ar > 0 && cr >= 10 && cr >= ar) return true;
+  }
+  return false;
+}
+function applyScope(list, sec) {
   if (state.scope === "dl") return list.filter(isDisc);
-  if (state.scope === "low") return list.filter(isLow);
+  if (state.scope === "low") return list.filter(it => atLow(it, sec));
   return list;
 }
 
@@ -2264,7 +2281,7 @@ function paintMain(q) {
     for (const sec of SECTIONS) {
       if (!state.sel.has(sec.key)) { lastG = sec.g; continue; }
       let list = q ? sec.items.filter(it => match(it, q)) : sec.items;
-      list = applyScope(list);
+      list = applyScope(list, sec);
       list = order(list);
       if (!list.length) { lastG = sec.g; continue; }
       if (sec.g !== lastG) {
@@ -2446,7 +2463,7 @@ document.addEventListener("click", e => {
     const sec = SECTIONS.find(x => x.key === key);
     if (!sec) return;
     let list = state.q ? sec.items.filter(it => match(it, state.q)) : sec.items;
-    list = order(applyScope(list));
+    list = order(applyScope(list, sec));
     const oldCap = state.cap[key] || PAGE, newCap = oldCap + STEP;
     state.cap[key] = newCap;
     const el = document.getElementById("sec-" + key);
@@ -3079,8 +3096,6 @@ function buildScaleBar() {
           '<div class="lgr"><i class="chip own">电子书</i><u>该书在这个分区以电子书出售（标签以分区为单位，不是官网类型）</u></div>' +
           '<div class="lgr"><i class="chip own">网漫</i><u>以网漫出售，按「话」计价：灯箱显示单话／全本</u></div>' +
           '<div class="lgr"><i class="chip alt">漫画</i><u>灰色＝该书在这个分区的售卖形式与分区原分类不同，鼠标悬停可看具体说明</u></div>' +
-          '<b class="lgsub">范围「史低」</b>' +
-          '<u>筛出历史存在史低折扣的书，不代表现在折扣</u>' +
           '<b class="lgsub">说明</b>' +
           '<u>史低标签由「显示设置 → 史低折扣」控制开关；点击封面显示具体金额与来源（活动档案／历届活动记录）</u>' +
           '<u>限时 0 元租赁与限时折扣活动两个分区里的书一律为电子书</u>' +
