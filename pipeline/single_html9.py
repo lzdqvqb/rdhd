@@ -1655,7 +1655,8 @@ body.nogo .acts .go{display:none}
   animation:bzPulse 4.2s ease-in-out infinite;
   filter:drop-shadow(0 0 .016em #fff) drop-shadow(0 0 .045em #fff) drop-shadow(0 .022em .016em rgba(20,20,20,.5))}
 @keyframes bzPulse{0%,100%{transform:scale(1) rotate(0)}50%{transform:scale(1.028) rotate(-.5deg)}}
-#bz .bzw>span{display:block;width:max-content}
+#bz .bzw>span{display:flex;flex-wrap:wrap;justify-content:center;align-items:baseline;gap:0 .10em;width:100%}
+#bz .bzw .w{display:inline-block;white-space:nowrap;font-style:normal}
 #bz .bzch{display:inline-block;color:transparent;
   background-image:linear-gradient(100deg,#ff1f6b 0%,#ff8a00 14%,#ffe500 28%,#6dff3a 42%,#00e8ff 56%,#8a6bff 70%,#ff38cc 84%,#ff1f6b 100%);
   background-size:200% 100%;-webkit-background-clip:text;background-clip:text;
@@ -1670,7 +1671,7 @@ body.nogo .acts .go{display:none}
 </style>
 </head>
 <body>
-<div id="bz" role="dialog" aria-label="公告"><div class="bzs"><div class="bzrays"></div><div class="bzfw"><div class="bzf" id="bzf"></div><div class="bzfi" id="bzfi"></div></div><div class="bzw"><span class="bwl">大促第二批</span><span class="bwl">书目已更新</span></div><div class="bzhint">点一下任意处关闭</div></div></div>
+<div id="bz" role="dialog" aria-label="公告"><div class="bzs"><div class="bzrays"></div><div class="bzfw"><div class="bzf" id="bzf"></div><div class="bzfi" id="bzfi"></div></div><div class="bzw"><span class="bwl"><i class="w">大促</i><i class="w">第三批</i></span><span class="bwl"><i class="w">书目</i><i class="w">工事中</i></span></div><div class="bzhint">点一下任意处关闭</div></div></div>
 <div id="boot"><div class="bt">RIDI 2026 年度大降价 · 全分类作品图录</div><div class="bs">载入中…</div></div>
 <header>
   <div class="hbar">
@@ -1757,7 +1758,7 @@ window.addEventListener("load", function () {
     var sh='polygon('+pts.join(',')+')'; f.style.clipPath=sh; fi.style.clipPath=sh;
   }
   var A=[-4,3,-2.5,4,-3.5,2,-1.6,3.2,-3,2.6], Y=[2,-3,1.4,-2,3,-1.2,2.4,-2.6,1.6,-3.4], base=0;
-  [].forEach.call(bz.querySelectorAll('.bwl'),function(el){
+  [].forEach.call(bz.querySelectorAll('.bzw .w'),function(el){
     var t=(el.textContent||'').trim(); el.textContent='';
     for(var i=0;i<t.length;i++){
       var c=document.createElement('span'); c.className='bzch'; c.textContent=t.charAt(i);
@@ -1767,9 +1768,9 @@ window.addEventListener("load", function () {
       c.style.setProperty('--d','-'+(k*0.17).toFixed(2)+'s');
       el.appendChild(c);
     }
-    base+=4;
+    base+=3;
   });
-  var KEY='rd_bz_seen_v1';
+  var KEY='rd_bz_seen_v3';
   function show(){ bz.classList.remove('out'); bz.classList.add('on'); document.body.style.overflow='hidden'; }
   function hide(){
     bz.classList.add('out'); document.body.style.overflow='';
