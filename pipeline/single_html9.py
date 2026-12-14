@@ -1874,21 +1874,39 @@ SECTIONS.forEach(s => state.cap[s.key] = PAGE);
 const byKey = {};
 SECTIONS.forEach(s => s.items.forEach(it => { const _k = keyOf(it, s); byKey[_k] = { it: it, sec: s }; if (!byKey[keyOf(it)]) byKey[keyOf(it)] = { it: it, sec: s }; }));
 
+function favKeyOf(k) {
+  const s = String(k || "");
+  const i = s.lastIndexOf("|");
+  return i >= 0 ? s.slice(i + 1) : s;
+}
 function readStore() {
   let d = null;
   try { d = JSON.parse(localStorage.getItem(LS) || "null"); } catch (e) {}
   if (!d || typeof d !== "object") d = {};
   if (!d.fav || typeof d.fav !== "object") d.fav = {};
-  Object.keys(d.fav).forEach(_fk => {
-    if (_fk.indexOf("|") >= 0) return;
-    Object.keys(byKey).forEach(_bk => { if (_bk.endsWith("|" + _fk)) d.fav[_bk] = 1; });
-  });
   if (!Object.keys(d.fav).length) {
     try {
       const old = JSON.parse(localStorage.getItem(OLD_FAV) || "[]");
       if (Array.isArray(old)) old.forEach(k => { if (typeof k === "string") d.fav[k] = { k: k }; });
     } catch (e) {}
   }
+  const favNorm = {};
+  Object.keys(d.fav).forEach(_fk => {
+    const _v = d.fav[_fk];
+    if (!_v) return;
+    const _k = favKeyOf(_fk);
+    if (!_k) return;
+    if (!favNorm[_k]) {
+      favNorm[_k] = (_v && typeof _v === "object") ? Object.assign({}, _v, { k: _k }) : { k: _k };
+    } else if (_v && typeof _v === "object") {
+      const cur = favNorm[_k];
+      if (!cur.g && _v.g) cur.g = _v.g;
+      if (!cur.t && _v.t) cur.t = _v.t;
+      if (!cur.z && _v.z) cur.z = _v.z;
+      if (!cur.a && _v.a) cur.a = _v.a;
+    }
+  });
+  d.fav = favNorm;
   if (!d.pos) {
     try {
       const p = JSON.parse(localStorage.getItem(OLD_POS) || "null");
@@ -2052,20 +2070,20 @@ function ratingHtml(it) {
 }
 
 function card(it, sec, opts) {
-  const k = keyOf(it, sec), on = !!state.fav[k], img = imgOf(it);
+  const k = keyOf(it, sec), fk = keyOf(it), on = !!state.fav[fk], img = imgOf(it);
   const th = img ? '<img loading="lazy" decoding="async" src="' + img + '" alt="">' : '<div class="ph">无封面</div>';
   const rt = ratingHtml(it, sec);
-  const pick = (opts && opts.pick) ? '<span class="selbox' + (state.pick.has(k) ? " on" : "") + '">' + (state.pick.has(k) ? "✓" : "") + "</span>" : "";
-  return '<article class="card" data-k="' + esc(k) + '" data-sec="' + esc(sec.key) + '">' +
+  const pick = (opts && opts.pick) ? '<span class="selbox' + (state.pick.has(fk) ? " on" : "") + '">' + (state.pick.has(fk) ? "✓" : "") + "</span>" : "";
+  return '<article class="card" data-k="' + esc(k) + '" data-fk="' + esc(fk) + '" data-sec="' + esc(sec.key) + '">' +
     '<button class="th" data-k="' + esc(k) + '" title="点击放大封面">' + th +
       pick + "</button>" +
-    '<button class="fav' + (on ? " on" : "") + '" data-k="' + esc(k) + '" title="收藏 / 取消收藏">' + (on ? "♥" : "♡") + "</button>" +
+    '<button class="fav' + (on ? " on" : "") + '" data-fk="' + esc(fk) + '" title="收藏 / 取消收藏">' + (on ? "♥" : "♡") + "</button>" +
     (function () { const c = chips(it, sec); return c ? '<div class="ctl">' + c + "</div>" : ""; })() +
     '<button class="tt" data-k="' + esc(k) + '" title="点击复制书名">' + esc(it.t) + "</button>" +
     (it.z ? '<div class="tz">' + esc(it.z) + "</div>" : "") + rt + priceHtml(it) +
     '<div class="au">' + esc(it.a) + "</div>" +
     '<div class="acts"><a class="go" href="' + esc(urlOf(it)) + '" target="_blank" rel="noopener">官网 ↗</a>' +
-    ((opts && opts.move) ? '<button class="mv" data-k="' + esc(k) + '" title="移动到收藏分类">归类</button>' : "") +
+    ((opts && opts.move) ? '<button class="mv" data-fk="' + esc(fk) + '" title="移动到收藏分类">归类</button>' : "") +
     "</div></article>";
 }
 
@@ -2122,14 +2140,17 @@ function hookLazy() {
 }
 
 function favItems() {
-  const out = [];
+  const out = [], seen = new Set();
   Object.keys(state.fav).forEach(k => {
-    const hit = byKey[k];
+    const fk = favKeyOf(k);
+    if (!fk || seen.has(fk)) return;
+    seen.add(fk);
+    const hit = byKey[fk];
     if (hit) out.push(hit);
     else {
       const m = state.fav[k];
-      if (m && m.t) out.push({ it: { b: /^\d+$/.test(k) ? k : "", t: m.t, z: m.z || "", a: m.a || "", f: [], _k: k },
-                               sec: { gk: "x", code: "", kor: "" } });
+      if (m && m.t) out.push({ it: { b: /^\d+$/.test(fk) ? fk : "", t: m.t, z: m.z || "", a: m.a || "", f: [], _k: fk },
+                               sec: { key: "x", gk: "x", code: "", kor: "" } });
     }
   });
   return out;
@@ -2550,12 +2571,13 @@ document.addEventListener("click", e => {
   }
 
   const f = e.target.closest(".fav");
-  if (f) { e.preventDefault(); toggleFav(f.dataset.k); return; }
+  if (f) { e.preventDefault(); toggleFav(f.dataset.fk || favKeyOf(f.dataset.k)); return; }
 
   const sb = e.target.closest(".selbox");
   if (sb) {
     e.preventDefault();
-    const k = sb.closest(".card").dataset.k;
+    const cardEl = sb.closest(".card");
+    const k = cardEl.dataset.fk || cardEl.dataset.k;
     if (state.pick.has(k)) { state.pick.delete(k); sb.classList.remove("on"); sb.textContent = ""; }
     else { state.pick.add(k); sb.classList.add("on"); sb.textContent = "✓"; }
     bumpPick(document.getElementById("pickExport"));
@@ -2570,6 +2592,7 @@ document.addEventListener("click", e => {
 });
 
 function toggleFav(k) {
+  k = favKeyOf(k);
   if (state.fav[k]) delete state.fav[k];
   else {
     const it = byKey[k] && byKey[k].it;
@@ -2577,7 +2600,7 @@ function toggleFav(k) {
   }
   if (state.favOnly) apply();
   else {
-    document.querySelectorAll('.fav[data-k="' + CSS.escape(k) + '"]').forEach(x => {
+    document.querySelectorAll('.fav[data-fk="' + CSS.escape(k) + '"]').forEach(x => {
       const on = !!state.fav[k];
       x.classList.toggle("on", on); x.textContent = on ? "♥" : "♡";
     });
@@ -2777,8 +2800,9 @@ function openLb(k, secKey) {
   document.getElementById("lbsave").onclick = saveLb;
   document.getElementById("lbcopy").onclick = () => copyText(it.t, "书名已复制");
   const fb = document.getElementById("lbfav");
-  fb.textContent = state.fav[k] ? "取消收藏" : "收藏";
-  fb.onclick = () => { toggleFav(k); fb.textContent = state.fav[k] ? "取消收藏" : "收藏"; };
+  const fk = keyOf(it);
+  fb.textContent = state.fav[fk] ? "取消收藏" : "收藏";
+  fb.onclick = () => { toggleFav(fk); fb.textContent = state.fav[fk] ? "取消收藏" : "收藏"; };
   lb.classList.add("on");
   document.body.style.overflow = "hidden";
 }
@@ -3440,7 +3464,7 @@ function openGMenu(anchor, k) {
 }
 document.addEventListener("click", e => {
   const mv = e.target.closest(".mv");
-  if (mv) { e.preventDefault(); openGMenu(mv, mv.dataset.k); return; }
+  if (mv) { e.preventDefault(); openGMenu(mv, mv.dataset.fk || favKeyOf(mv.dataset.k)); return; }
   if (!e.target.closest("#gmenu")) closeGMenu();
 });
 
