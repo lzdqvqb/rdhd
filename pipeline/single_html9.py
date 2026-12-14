@@ -54,6 +54,12 @@ LINE_SPEC = [
 ]
 
 GROUP_META = {
+    "限时 0 元租赁 第三批": {
+        "kor": "웹소설 0원 대여 3차",
+        "desc": "原文活动名《[웹소설 0원 대여] 2026 리디 메가 마크다운 미리보기》第 3 波（原文 3차）· 2026.12.14 00:00 ~ 12.16 23:59 · 借阅期 7 天",
+        "url": "https://ridibooks.com/event/100832",
+        "link": "查看活动页：限时 0 元租赁 第三批",
+    },
     "限时 0 元租赁 第二批": {
         "kor": "웹소설 0원 대여 2차",
         "desc": "原文活动名《[웹소설 0원 대여] 2026 리디 메가 마크다운 미리보기》第 2 波（原文 2차）· 借阅期 7 天",
@@ -255,6 +261,20 @@ if os.path.exists(L2):
         line2_total += len(_sec["items"])
     print("line2_total", line2_total)
 
+# ---- 限时 0 元租赁 第三批（event 100832 / tab 2755-2758）----
+L3 = _pick("line3.json", os.path.join(os.path.dirname(os.path.abspath(__file__)), "line3.json"))
+line3_total = 0
+if os.path.exists(L3):
+    _l3 = json.load(open(L3, encoding="utf-8"))
+    _l3g = "限时 0 元租赁 第三批"
+    for _sec in _l3:
+        secs.append({"key": _sec["key"], "g": _l3g, "gk": "line3", "gkor": _sec["kor"],
+                     "mid": "", "name": _sec["zh"], "kor": _sec["kor"],
+                     "code": "", "eid": _sec["eid"], "n": len(_sec["items"]),
+                     "items": _sec["items"]})
+        line3_total += len(_sec["items"])
+    print("line3_total", line3_total)
+
 # ---- 活动 101161：2026 대여 피날레（按折扣档分组，同时并入文字类）----
 EVF = _pick("ev101161.json", os.path.join(os.path.dirname(os.path.abspath(__file__)), "ev101161.json"))
 if os.path.exists(EVF):
@@ -396,6 +416,7 @@ print("series2_hit", x2_hit)
 # 限时 0 元租赁排在最前（查阅量最大）
 ORDER = ["line_fan", "line_bl", "line_rom", "line_rof",
          "line2_fan", "line2_bl", "line2_rom", "line2_rof",
+         "line3_fan", "line3_bl", "line3_rom", "line3_rof",
          "fan_e", "fan_s", "rom_e", "rom_s", "rofan_e", "rofan_s", "bl_e", "bl_s",
          "bk_kr", "bk_otn", "bk_oto", "light",
          "comic", "webtoon", "blcomic", "blwebtoon"]
@@ -492,6 +513,8 @@ print("merge_drop", _merged)
 _rank = {k: i for i, k in enumerate(ORDER)}
 for _i, _k in enumerate(["line2_fan", "line2_bl", "line2_rom", "line2_rof"]):
     _rank[_k] = 3.2 + _i * 0.001
+for _i, _k in enumerate(["line3_fan", "line3_bl", "line3_rom", "line3_rof"]):
+    _rank[_k] = 3.3 + _i * 0.001
 # 限时折扣活动紧跟在「限时 0 元租赁」之后
 _ev_seq = [("ev161_%d" % k) for k in (90, 80, 70, 60, 50, 1)]
 for _i, _k in enumerate(_ev_seq):
@@ -1100,7 +1123,7 @@ print("book_price_fix", _bp_fix, "paper", _bp_add, "paper_off", _bp_off)
 
 line_ids = set()
 for s in secs:
-    if s["gk"] in ("line", "line2"):
+    if s["gk"] in ("line", "line2", "line3"):
         line_ids.update(it["b"] for it in s["items"] if it["b"])
 for s in secs:
     if s["gk"] != "line":
@@ -1166,7 +1189,7 @@ if os.path.exists(os.path.join(_HERE, "wnovel.json")) and os.path.exists(os.path
 # 限时 0 元租赁 / 限时折扣活动：最终统一按电子书标注（序列化前，避免被后续 code_of 覆盖）
 _ev_like = 0
 for _s in secs:
-    if _s.get("gk") not in ("line", "line2", "ev"):
+    if _s.get("gk") not in ("line", "line2", "line3", "ev"):
         continue
     for _it in _s.get("items") or []:
         _it["cd"] = "e"
@@ -1917,8 +1940,8 @@ function chips(it, sec) {
   const lineTip = partFree ? "官网免费租赁只覆盖部分卷（如第 1、2 卷），并非全部"
     : "整本可 0 元租赁";
   if (!isWeb) {
-    if (sec.gk === "line" || sec.gk === "line2") {
-      const _l2 = sec.gk === "line2" ? "（第二批）" : "";
+    if (sec.gk === "line" || sec.gk === "line2" || sec.gk === "line3") {
+      const _l2 = sec.gk === "line2" ? "（第二批）" : (sec.gk === "line3" ? "（第三批）" : "");
       out.push([lineTxt, "line", lineTip + _l2 + (it.big ? "；本书也收录于主线活动" : "")]);
     }
     else if (sec.gk === "ev") out.push(["活动书", "ev", "来自限时折扣活动" + (it.ln ? "；本书也在限时 0 元租赁里" : "")]);
@@ -3442,5 +3465,4 @@ out = TPL.replace("__DATA__", DATA).replace("__RENTF__", json.dumps(RENTF, ensur
 os.makedirs(os.path.dirname(OUT), exist_ok=True)
 open(OUT, "w", encoding="utf-8").write(out)
 print("saved", OUT, round(os.path.getsize(OUT) / 1048576, 2), "MB")
-
 
