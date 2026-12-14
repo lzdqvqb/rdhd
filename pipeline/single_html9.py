@@ -68,6 +68,7 @@ GROUP_META = {
     },
     "图画类": {"kor": "만화 · 웹툰", "desc": "", "url": "", "link": ""},
     "文字类": {"kor": "웹소설 · e북", "desc": "", "url": "", "link": ""},
+    "图书": {"kor": "일반도서", "desc": "", "url": "", "link": ""},
     "限时 0 元租赁": {
         "kor": "웹소설 0원 대여 · 미리보기",
         "desc": "原文活动名《[웹소설 0원 대여] 2026 리디 메가 마크다운 미리보기》 · 第 1 波 2026.12.01 00:00 ~ 12.03 23:59（原文 1차）· 借阅期 7 天",
@@ -254,7 +255,7 @@ if os.path.exists(L2):
     _l2 = json.load(open(L2, encoding="utf-8"))
     _l2g = "限时 0 元租赁 第二批"
     for _sec in _l2:
-        secs.append({"key": _sec["key"], "g": _l2g, "gk": "line2", "gkor": _sec["kor"],
+        secs.append({"key": _sec["key"], "g": _l2g, "gk": "line2", "gkor": GROUP_META[_l2g]["kor"],
                      "mid": "", "name": _sec["zh"], "kor": _sec["kor"],
                      "code": "", "eid": _sec["eid"], "n": len(_sec["items"]),
                      "items": _sec["items"]})
@@ -268,7 +269,7 @@ if os.path.exists(L3):
     _l3 = json.load(open(L3, encoding="utf-8"))
     _l3g = "限时 0 元租赁 第三批"
     for _sec in _l3:
-        secs.append({"key": _sec["key"], "g": _l3g, "gk": "line3", "gkor": _sec["kor"],
+        secs.append({"key": _sec["key"], "g": _l3g, "gk": "line3", "gkor": GROUP_META[_l3g]["kor"],
                      "mid": "", "name": _sec["zh"], "kor": _sec["kor"],
                      "code": "", "eid": _sec["eid"], "n": len(_sec["items"]),
                      "items": _sec["items"]})
@@ -1112,9 +1113,9 @@ for s_ in secs:
                 otn.append(it_)
             else:
                 oto.append(it_)
-        a_ = dict(s_, key="bk_kr", name="韩国小说", kor="한국소설", mid="图书", items=kr, n=len(kr))
-        b_ = dict(s_, key="bk_otn", name="其他小说", kor="해외소설", mid="图书", items=otn, n=len(otn))
-        c_ = dict(s_, key="bk_oto", name="其他", kor="기타", mid="图书", items=oto, n=len(oto))
+        a_ = dict(s_, key="bk_kr", g="图书", gkor="일반도서", name="韩国小说", kor="한국소설", mid="图书", items=kr, n=len(kr))
+        b_ = dict(s_, key="bk_otn", g="图书", gkor="일반도서", name="其他小说", kor="해외소설", mid="图书", items=otn, n=len(otn))
+        c_ = dict(s_, key="bk_oto", g="图书", gkor="일반도서", name="其他", kor="기타", mid="图书", items=oto, n=len(oto))
         _split.extend([a_, b_, c_])
     else:
         _split.append(s_)
@@ -1224,6 +1225,7 @@ if os.path.exists(_EXP):
             _s2.setdefault("items", []).append(dict(_add))
             _have.add(_b)
             _exn += 1
+        _s2["n"] = len(_s2.get("items") or [])
     print("extra_items_added", _exn)
 
 # —— 折扣自洽化：dp 必须能被「官网价」或「价格差」证明，否则清零 ——
@@ -1267,6 +1269,38 @@ for _sec in secs:
         elif _dp and _now and abs(_now - _dp) > 2:
             DP_FIXED = DP_FIXED + 1
 print("dp_fixed", DP_FIXED, "dp_zeroed", DP_ZERO)
+
+# 限时 0 元租赁活动条目一律按活动口径补租赁价 0 / 7 天
+_line_force = 0
+for _sec in secs:
+    if _sec.get("gk") in ("line", "line2", "line3"):
+        for _it in _sec["items"]:
+            if _it.get("rt") != 0:
+                _it["rt"] = 0
+                _it["rd"] = _it.get("rd") or 7
+                _line_force += 1
+print("line_free_force", _line_force)
+
+# 最终分区内去重（补丁阶段换 b / 回填 b 可能引入同书重复）
+_final_dup = 0
+for _sec in secs:
+    _seen2 = {}
+    _keep2 = []
+    for _it in _sec["items"]:
+        _k2 = _mkey(_it)
+        if _k2 in _seen2:
+            _src2 = _seen2[_k2]
+            for _f2 in _MERGE_FIELDS:
+                if _src2.get(_f2) in (None, "") and _it.get(_f2) not in (None, ""):
+                    _src2[_f2] = _it[_f2]
+            _final_dup += 1
+            continue
+        _seen2[_k2] = _it
+        _keep2.append(_it)
+    _sec["items"] = _keep2
+    _sec["n"] = len(_keep2)
+print("final_dedupe", _final_dup)
+
 DATA = json.dumps(secs, ensure_ascii=False, separators=(",", ":"))
 STAMP = _dt.now(_tz(_td(hours=9))).strftime("%Y-%m-%d %H:%M") + "（韩国时间）"
 META = json.dumps({"cz": CODE_ZH, "gm": GROUP_META, "stamp": STAMP}, ensure_ascii=False, separators=(",", ":"))
@@ -2193,7 +2227,14 @@ function syncTocCounts(q) {
     const em = d.querySelector("em");
     if (!em) return;
     const keys = d.dataset.keys.split(",");
-    em.textContent = keys.reduce((a, k) => a + ((SECTIONS.find(s => s.key === k) || { n: 0 }).n), 0);
+    let hit = 0, all = 0;
+    keys.forEach(k => {
+      const s = SECTIONS.find(x => x.key === k);
+      if (!s) return;
+      all += s.items.length;
+      hit += q ? s.items.filter(it => match(it, q)).length : s.items.length;
+    });
+    em.textContent = q ? hit + " / " + all : String(all);
   });
 }
 
@@ -2386,7 +2427,7 @@ function buildToc() {
     if (gm.url) h += '<div class="gnote">' + esc(gm.desc || "") + '<br><a href="' + gm.url + '" target="_blank" rel="noopener">' + esc(gm.link) + "</a></div>";
     const mids = [];
     g.items.forEach(s => {
-      if (!s.mid) { mids.push({ name: "", items: [s] }); return; }
+      if (!s.mid || s.mid === s.g) { mids.push({ name: "", items: [s] }); return; }
       let m = mids.find(x => x.name === s.mid);
       if (!m) { m = { name: s.mid, items: [] }; mids.push(m); }
       m.items.push(s);
@@ -2460,13 +2501,13 @@ document.getElementById("all").onclick = () => {
   if (state.favOnly) { state.favOnly = false; state.pick.clear(); }
   state.sel = new Set(SECTIONS.map(s => s.key));
   document.querySelectorAll("#toc input[data-key]").forEach(cb => cb.checked = true);
-  apply(); saveLater();
+  apply(true); refreshGtog(); saveLater();
 };
 document.getElementById("none").onclick = () => {
   if (state.favOnly) { state.favOnly = false; state.pick.clear(); }
   state.sel = new Set();
   document.querySelectorAll("#toc input[data-key]").forEach(cb => cb.checked = false);
-  apply(); saveLater();
+  apply(true); refreshGtog(); saveLater();
 };
 document.getElementById("favrow").onclick = () => {
   state.favOnly = !state.favOnly; state.pick.clear(); apply(true); saveLater();
@@ -2561,6 +2602,7 @@ function openLb(k, secKey) {
   if (_cvb) { img.src = "https://img.ridicdn.net/cover/" + _cvb + "/xxlarge"; img.style.display = ""; }
   else { img.removeAttribute("src"); img.style.display = "none"; }
   document.getElementById("lbt").textContent = it.t;
+  document.querySelectorAll("#lb .lbalt").forEach(x => x.remove());
   if (it.ot) {
     const _ot = document.createElement("div");
     _ot.className = "lbalt";
@@ -3130,6 +3172,8 @@ function buildScaleBar() {
     const _sy = window.scrollY || document.documentElement.scrollTop || 0;
     const _my = mainEl.scrollTop || 0;
     paintMain(state.q); mainEl.dataset.painted = "1"; saveLater();
+    document.getElementById("totalvis").textContent = (state.favOnly ? favItems().length : state.shownMain).toLocaleString();
+    document.getElementById("viewname").textContent = state.favOnly ? "我的收藏" : (state.q.trim() ? "搜索「" + state.q + "」" : "全部");
     if (keepCap) requestAnimationFrame(() => {
       window.scrollTo(0, _sy);
       mainEl.scrollTop = _my;
@@ -3247,7 +3291,7 @@ async function exportShare() {
 
   // 并行取图（走支持 CORS 的图片代理），单张 12s 超时
   const imgs = await Promise.all(items.map(x => x.it.b
-    ? loadCover("img.ridicdn.net/cover/" + x.it.b + "/xlarge", 12000)
+    ? loadCover("https://img.ridicdn.net/cover/" + x.it.b + "/xlarge", 12000)
     : Promise.resolve(null)));
 
   for (let i = 0; i < items.length; i++) {
@@ -3465,4 +3509,3 @@ out = TPL.replace("__DATA__", DATA).replace("__RENTF__", json.dumps(RENTF, ensur
 os.makedirs(os.path.dirname(OUT), exist_ok=True)
 open(OUT, "w", encoding="utf-8").write(out)
 print("saved", OUT, round(os.path.getsize(OUT) / 1048576, 2), "MB")
-
