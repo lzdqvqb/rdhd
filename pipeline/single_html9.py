@@ -227,6 +227,8 @@ for key, grp, gkor, gk, mid, name, kor, eid in SPEC:
             _it0["set"] = 1
         if r.get("bp"):
             _it0["bp"] = r["bp"]
+        if r.get("lnk"):
+            _it0["lnk"] = r["lnk"]
         items.append(_it0)
     secs.append({"key": key, "g": grp, "gk": gk, "gkor": gkor, "mid": mid, "name": name,
                  "kor": kor, "code": code, "eid": eid, "n": len(items), "items": items})
@@ -1476,6 +1478,7 @@ section.sc{margin-bottom:clamp(22px,2.8vw,34px);scroll-margin-top:calc(var(--hh,
 .chip.line{background:var(--line-c);border-color:transparent;color:#fff;font-weight:600}
 .chip.off{background:#c0392b;border-color:transparent;color:#fff;font-weight:700}
 .chip.set{background:#5b3a8e;color:#fff;border-color:#5b3a8e}
+.chip.new{background:#e8f4f8;border-color:#a9d3e0;color:#175d78;font-weight:700}
 .lsetnote{font-size:12.5px;line-height:1.7;color:#6b4c9a;background:#f6f1fb;border:1px dashed #c9b6e4;border-radius:8px;padding:8px 10px;margin-bottom:6px}
 .chip.ev{background:#6a4bb8;border-color:transparent;color:#fff;font-weight:600}
 .chip.lowd.hit{background:#1f7a4d;border-color:#166b41;color:#fff}
@@ -1986,6 +1989,8 @@ function match(it, q) {
 
 function chips(it, sec) {
   const out = [];
+  if (!it.b && !it.set) out.push(["新书", "new",
+    "新书无链接，作者如有旧作官网链接指向作者主页。无主页指向对应活动分区搜索页。"]);
   const isWeb = sec.key === "webtoon" || sec.key === "blwebtoon";
   const partFree = (it.rt === 0 && (it.n || 0) > 1);
   const lineTxt = partFree ? "部分0元租赁" : "0元租赁";
@@ -3178,6 +3183,7 @@ function buildScaleBar() {
           '<div class="lgr"><i class="chip line">0元租赁</i><u>整本可免费租赁</u></div>' +
           '<div class="lgr"><i class="chip line">部分0元租赁</i><u>只有部分卷可免费租赁（如第 1、2 卷），其余卷正常收费</u></div>' +
           '<div class="lgr"><i class="chip ev">活动书</i><u>来自「限时折扣活动」</u></div>' +
+          '<div class="lgr"><i class="chip new">新书</i><u>新书无链接，作者如有旧作官网链接指向作者主页。无主页指向对应活动分区搜索页。</u></div>' +
           '<div class="lgr"><i class="chip off">-30%</i><u>当前的折扣比例</u></div>' +
           '<div class="lgr"><i class="chip lowd">租赁史低 30%</i><u>已知历史最低租赁价对应的折扣</u></div>' +
           '<div class="lgr"><i class="chip lowd">收藏史低 30%</i><u>已知历史最低收藏价对应的折扣</u></div>' +
