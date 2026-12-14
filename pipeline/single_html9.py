@@ -1976,9 +1976,11 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) saveN
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 function keyOf(it, sec) { if (!it._k) it._k = it.b || ("x" + (it.t + it.a).split("").reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7)); return sec ? (sec.key + "|" + it._k) : it._k; }
-const urlOf = it => it.lnk ? it.lnk : (it.set || it.q)
-  ? "https://ridibooks.com/search?q=" + encodeURIComponent(it.q || it.t)
-  : (it.b ? "https://ridibooks.com/books/" + it.b : "https://ridibooks.com/search?q=" + encodeURIComponent(it.t));
+const urlOf = it => it.b ? ("https://ridibooks.com/books/" + it.b)
+  : it.lnk ? it.lnk
+  : (it.set || it.q)
+    ? "https://ridibooks.com/search?q=" + encodeURIComponent(it.q || it.t)
+    : "https://ridibooks.com/search?q=" + encodeURIComponent(it.t);
 const COVER_SZ = ["medium", "large", "xlarge", "xxlarge"];
 const szIdx = () => Math.min(3, (state.scale || 0) + (devicePixelRatio >= 2 ? 1 : 0));
 const imgOf = it => { const b = it.cov || it.cb || it.b; return b ? "https://img.ridicdn.net/cover/" + b + "/" + COVER_SZ[szIdx()] : ""; };
@@ -2006,7 +2008,7 @@ function chips(it, sec) {
   }
   if (it.set === "系列丛书") out.push(["系列丛书", "set", "官网按系列/合集整包上架，没有单品页，点官网按钮跳该系列页"]);
   else if (it.set) out.push([it.set === "系列" ? "系列" : (it.set === "合本" ? "合本" : "套装"), "set",
-    it.set === "系列" ? "官网以系列整体上架，点官网按钮搜索该系列"
+    it.set === "系列" ? "官网按单卷上架，点官网按钮打开该卷页面"
       : (it.set === "合本" ? "活动页把多部作品合成一条，官网没有单独定价，点官网按钮搜索该合本"
         : "官网以套装形式出售，价格是整套价")]);
   if (it.dp > 0) out.push(["-" + (Math.round(it.dp * 10) / 10) + "%", "off",
