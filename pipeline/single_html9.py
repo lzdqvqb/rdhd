@@ -176,7 +176,7 @@ if os.path.exists(FILL2):
     print("补全 bookId:", fixed, "/", sum(1 for r in rows if not r.get("b_id")) + fixed)
 
 # 补丁：第三轮封面匹配（放宽标题变体，但结果要过保守校验）
-FILL3 = r"G:\Deepseek harness工程文件\90-临时实验\ridi-all\fill3.json"
+FILL3 = _pick("fill3.json", r"G:\Deepseek harness工程文件\90-临时实验\ridi-all\fill3.json")
 if os.path.exists(FILL3):
     f3 = json.load(open(FILL3, encoding="utf-8"))
     _strip = re.compile(r"\s*(개정판|개정|완전판|애장판|합본|특정판|세트)\s*", re.I)
