@@ -229,6 +229,8 @@ for key, grp, gkor, gk, mid, name, kor, eid in SPEC:
             _it0["bp"] = r["bp"]
         if r.get("lnk"):
             _it0["lnk"] = r["lnk"]
+        if r.get("nb"):
+            _it0["nb"] = 1
         items.append(_it0)
     secs.append({"key": key, "g": grp, "gk": gk, "gkor": gkor, "mid": mid, "name": name,
                  "kor": kor, "code": code, "eid": eid, "n": len(items), "items": items})
@@ -474,7 +476,7 @@ print("title_norm", _tn)
 # ---- 同一作品跨分区合并：以 b_id 优先，其次 规范书名+作者 ----
 _MERGE_FIELDS = ("b", "p", "rp", "dp", "rt", "rtp", "rd", "n", "smin", "smax", "stot",
                  "sreg", "pl", "plk", "ple", "pld", "plp", "hp", "hk", "hd", "hdp",
-                 "hc", "hs", "r", "rc", "z", "ot", "a", "t")
+                 "hc", "hs", "r", "rc", "z", "ot", "a", "t", "nb")
 
 
 def _mkey(it_):
@@ -1479,6 +1481,7 @@ section.sc{margin-bottom:clamp(22px,2.8vw,34px);scroll-margin-top:calc(var(--hh,
 .chip.off{background:#c0392b;border-color:transparent;color:#fff;font-weight:700}
 .chip.set{background:#5b3a8e;color:#fff;border-color:#5b3a8e}
 .chip.new{background:#e8f4f8;border-color:#a9d3e0;color:#175d78;font-weight:700}
+.chip.unk{background:#f3e8ff;border-color:#c4a5e0;color:#5b2d82;font-weight:700}
 .lsetnote{font-size:12.5px;line-height:1.7;color:#6b4c9a;background:#f6f1fb;border:1px dashed #c9b6e4;border-radius:8px;padding:8px 10px;margin-bottom:6px}
 .chip.ev{background:#6a4bb8;border-color:transparent;color:#fff;font-weight:600}
 .chip.lowd.hit{background:#1f7a4d;border-color:#166b41;color:#fff}
@@ -1870,7 +1873,7 @@ const OLD_FAV = "ridi_fav_v2", OLD_POS = "ridi_pos_v2";
 
 const state = {
   sel: new Set(SECTIONS.map(s => s.key)), q: "", cap: {}, fav: {}, favOnly: false, hideGo: false, expName: "",
-  scale: 1, tocClosed: false, pick: new Set(), hideZh: false, fg: "", shownMain: 0, sort: "def", scope: "all", showLow: true
+  scale: 1, tocClosed: false, pick: new Set(), hideZh: false, fg: "", ft: "", shownMain: 0, sort: "def", scope: "all", showLow: true
 };
 SECTIONS.forEach(s => state.cap[s.key] = PAGE);
 
@@ -1991,7 +1994,9 @@ function match(it, q) {
 
 function chips(it, sec) {
   const out = [];
-  if (!it.b && !it.set) out.push(["新书", "new",
+  if (it.nb) out.push(["书号不明", "unk",
+    "该书籍无法直接通过活动链接或搜索书名得到对应书号，于是仅提供作者主页链接/对应活动分区链接/活动跳转链接自行搜索。"]);
+  else if (!it.b && !it.set) out.push(["新书", "new",
     "新书无链接，作者如有旧作官网链接指向作者主页。无主页指向对应活动分区搜索页。"]);
   const isWeb = sec.key === "webtoon" || sec.key === "blwebtoon";
   const partFree = (it.rt === 0 && (it.n || 0) > 1);
@@ -2168,15 +2173,28 @@ function groupsOf() {
   return store.groups;
 }
 function fgroupOf(k) { const f = state.fav[k]; return (f && f.g) || ""; }
+function favTypeOf(x) {
+  const c = (x.it && x.it.cd) || (x.sec && x.sec.code) || "";
+  if (c === "g") return "g";
+  if (c === "s") return "s";
+  if (c === "m" || c === "w") return "m";
+  if (c === "e" || c === "l") return "e";
+  return "";
+}
 function visibleFav() {
   const all = favItems();
-  if (!state.fg) return all;
-  if (state.fg === "__none") return all.filter(x => !fgroupOf(keyOf(x.it)));
-  return all.filter(x => fgroupOf(keyOf(x.it)) === state.fg);
+  let arr = all;
+  if (state.fg) {
+    arr = state.fg === "__none" ? arr.filter(x => !fgroupOf(keyOf(x.it)))
+      : arr.filter(x => fgroupOf(keyOf(x.it)) === state.fg);
+  }
+  if (state.ft) arr = arr.filter(x => favTypeOf(x) === state.ft);
+  return arr;
 }
 function renderFav() {
-  const all = favItems(), arr = visibleFav(), gs = groupsOf(), fg = state.fg || "";
+  const all = favItems(), arr = visibleFav(), gs = groupsOf(), fg = state.fg || "", ft = state.ft || "";
   const pickAll = arr.length > 0 && arr.every(x => state.pick.has(keyOf(x.it)));
+  const inGroup = fg ? (fg === "__none" ? all.filter(x => !fgroupOf(keyOf(x.it))) : all.filter(x => fgroupOf(keyOf(x.it)) === fg)) : all;
   let gbar = '<div class="gbar"><span style="font-size:12.5px;color:var(--dim)">收藏分类</span>';
   gbar += '<button class="gchip' + (fg === "" ? " on" : "") + '" data-g="">全部 <i>' + all.length + "</i></button>";
   const un = all.filter(x => !fgroupOf(keyOf(x.it))).length;
@@ -2188,6 +2206,13 @@ function renderFav() {
   gbar += '<button class="gchip add" id="gNew">＋ 新建分类</button>';
   if (fg && fg !== "__none") gbar += '<button class="gchip act2" id="gRen">重命名</button><button class="gchip act2" id="gDel">删除</button>';
   gbar += "</div>";
+  let fbar = '<div class="gbar"><span style="font-size:12.5px;color:var(--dim)">媒介类型</span>';
+  fbar += '<button class="gchip' + (ft === "" ? " on" : "") + '" data-ft="">全部 <i>' + inGroup.length + "</i></button>";
+  [["g", "图书"], ["e", "电子书"], ["s", "网络小说"], ["m", "图画"]].forEach(t => {
+    const n = inGroup.filter(x => favTypeOf(x) === t[0]).length;
+    fbar += '<button class="gchip' + (ft === t[0] ? " on" : "") + '" data-ft="' + t[0] + '">' + t[1] + " <i>" + n + "</i></button>";
+  });
+  fbar += "</div>";
 
   const bar = '<div class="toolbar"><span class="lab">分享：</span>' +
     '<button class="act" id="pickAll">' + (pickAll ? "取消全选" : "全选收藏") + "</button>" +
@@ -2198,9 +2223,9 @@ function renderFav() {
     '<span class="lab">点封面左下角方框选择</span></div>';
 
   const head = '<section class="sc" id="sec-fav"><div class="sh"><h2>★ 我的收藏</h2>' +
-    '<span class="gr">本机保存 · 不上传</span><span class="cnt">' + all.length + " 册</span></div>" + gbar;
+    '<span class="gr">本机保存 · 不上传</span><span class="cnt">' + (arr.length !== all.length ? arr.length + " / " : "") + all.length + " 册</span></div>" + gbar + fbar;
   if (!all.length) return head + bar + '<div class="empty">还没有收藏。点封面右上角的 ♡ 加进来，只存在你自己的浏览器里；收藏后可用「归类」分到自建分类。</div></section>';
-  if (!arr.length) return head + bar + '<div class="empty">这个分类里还没有书。点书封面下方的「归类」把收藏移进来。</div></section>';
+  if (!arr.length) return head + bar + '<div class="empty">当前筛选条件下没有收藏。切换收藏分类或媒介类型试试。</div></section>';
   return head + bar + '<div class="grid">' + arr.map(x => card(x.it, x.sec, { pick: 1, move: 1 })).join("") + "</div></section>";
 }
 
@@ -2219,6 +2244,7 @@ function bindFavBar() {
     g("expName").oninput = e => { state.expName = e.target.value; saveLater(); };
   }
   document.querySelectorAll("#favview .gchip[data-g]").forEach(b => { b.onclick = () => { state.fg = b.dataset.g; apply(); }; });
+  document.querySelectorAll("#favview .gchip[data-ft]").forEach(b => { b.onclick = () => { state.ft = b.dataset.ft; apply(); }; });
   if (g("gNew")) g("gNew").onclick = () => {
     const name = prompt("新建收藏分类的名称：", "");
     if (!name || !name.trim()) return;
@@ -2288,7 +2314,7 @@ function applyNow(rebuild) {
     mainEl.hidden = true; favEl.hidden = false;
     favEl.innerHTML = renderFav();
     bindFavBar();
-    document.getElementById("totalvis").textContent = favItems().length.toLocaleString();
+    document.getElementById("totalvis").textContent = visibleFav().length.toLocaleString();
     document.getElementById("viewname").textContent = "我的收藏";
     return;
   }
@@ -3186,6 +3212,7 @@ function buildScaleBar() {
           '<div class="lgr"><i class="chip line">部分0元租赁</i><u>只有部分卷可免费租赁（如第 1、2 卷），其余卷正常收费</u></div>' +
           '<div class="lgr"><i class="chip ev">活动书</i><u>来自「限时折扣活动」</u></div>' +
           '<div class="lgr"><i class="chip new">新书</i><u>新书无链接，作者如有旧作官网链接指向作者主页。无主页指向对应活动分区搜索页。</u></div>' +
+          '<div class="lgr"><i class="chip unk">书号不明</i><u>该书籍无法直接通过活动链接或搜索书名得到对应书号，于是仅提供作者主页链接/对应活动分区链接/活动跳转链接自行搜索。</u></div>' +
           '<div class="lgr"><i class="chip off">-30%</i><u>当前的折扣比例</u></div>' +
           '<div class="lgr"><i class="chip lowd">租赁史低 30%</i><u>已知历史最低租赁价对应的折扣</u></div>' +
           '<div class="lgr"><i class="chip lowd">收藏史低 30%</i><u>已知历史最低收藏价对应的折扣</u></div>' +
@@ -3204,7 +3231,7 @@ function buildScaleBar() {
     const _sy = window.scrollY || document.documentElement.scrollTop || 0;
     const _my = mainEl.scrollTop || 0;
     paintMain(state.q); mainEl.dataset.painted = "1"; saveLater();
-    document.getElementById("totalvis").textContent = (state.favOnly ? favItems().length : state.shownMain).toLocaleString();
+    document.getElementById("totalvis").textContent = (state.favOnly ? visibleFav().length : state.shownMain).toLocaleString();
     document.getElementById("viewname").textContent = state.favOnly ? "我的收藏" : (state.q.trim() ? "搜索「" + state.q + "」" : "全部");
     if (keepCap) requestAnimationFrame(() => {
       window.scrollTo(0, _sy);
