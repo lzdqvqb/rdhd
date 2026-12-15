@@ -1835,11 +1835,15 @@ body.nogo .acts .go{display:none}
   line-height:1.3;
   letter-spacing:.042em;
   white-space:nowrap;
-  background-image:linear-gradient(102deg,
-     #ff5f9e 0%, #ff8a54 20%, #ffc22e 40%, #3ec97a 62%, #25b6d8 82%, #7a6bf0 100%);
+  background-image:var(--ramp);
+  background-size:200% 100%;
+  background-position:0% 50%;
+  animation:subFlow 6s linear infinite;
+  will-change:background-position;
   -webkit-background-clip:text; background-clip:text;
   -webkit-text-fill-color:transparent; color:transparent;
   text-shadow:calc(var(--w)*.0014) calc(var(--w)*.0038) 0 rgba(120,70,140,.16);}
+@keyframes subFlow{to{background-position:200% 50%}}
 #bz .sub-txt::before{content:attr(data-txt);
   position:absolute; left:0; top:0;
   z-index:-1;
@@ -1892,7 +1896,7 @@ body.nogo .acts .go{display:none}
 #bz canvas.dust{position:absolute; inset:0; width:100%; height:100%;
   z-index:4; pointer-events:none;
   animation:dustOut .95s ease-out .52s both;}
-@keyframes dustOut{from{opacity:1} to{opacity:0}}
+@keyframes dustOut{from{opacity:1} to{opacity:.28}}
 /* ===== 开屏翻新（bz2）：挂载到图录 ===== */
 #bz{position:fixed;inset:0;z-index:99999;display:none;align-items:center;justify-content:center;overflow:hidden;
   background:linear-gradient(150deg,#fff1f7 0%,#fffdf0 44%,#e9fbff 100%);cursor:pointer;
@@ -1903,7 +1907,6 @@ body.nogo .acts .go{display:none}
 #bz.on{display:flex!important}
 #bz.out{opacity:0;visibility:hidden}
 #bz *{box-sizing:border-box}
-#bz.done *{animation-play-state:paused!important}
 #bz .bzhint{position:absolute;left:0;right:0;bottom:max(14px,env(safe-area-inset-bottom));text-align:center;
   font:600 12.5px/1.4 "Microsoft YaHei","PingFang SC",sans-serif;color:#6b4a3a;opacity:.72;z-index:12;letter-spacing:.02em}
 @media (prefers-reduced-motion:reduce){#bz *{animation:none!important;transition:none!important}}
@@ -2212,7 +2215,7 @@ window.addEventListener("load", function () {
     raf = requestAnimationFrame(tick);
   }
 
-  /* ---------- 生命周期（挂载版：播完停在终态，等待点击） ---------- */
+  /* ---------- 生命周期（挂载版：入场结束后保持动态，等待点击） ---------- */
   var KEY = 'rd_bz_seen_v4';
   var timer = 0, hideTimer = 0, finished = false;
 
@@ -2237,8 +2240,7 @@ window.addEventListener("load", function () {
     if (finished) return;
     finished = true;
     clearTimeout(timer);
-    bz.classList.add('done');
-    stop();
+    /* 入场结束只收尾计时器；字色、放射光晕、星光继续运行，直到玩家点击关闭 */
   }
 
   function show() {
