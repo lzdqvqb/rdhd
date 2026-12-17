@@ -2325,9 +2325,10 @@ function favKeyOf(k) {
 function readStore() {
   let d = null;
   try { d = JSON.parse(localStorage.getItem(LS) || "null"); } catch (e) {}
+  const hadFav = !!(d && typeof d === "object" && d.fav && typeof d.fav === "object");
   if (!d || typeof d !== "object") d = {};
   if (!d.fav || typeof d.fav !== "object") d.fav = {};
-  if (!Object.keys(d.fav).length) {
+  if (!hadFav && !Object.keys(d.fav).length) {
     try {
       const old = JSON.parse(localStorage.getItem(OLD_FAV) || "[]");
       if (Array.isArray(old)) old.forEach(k => { if (typeof k === "string") d.fav[k] = { k: k }; });
@@ -2381,6 +2382,58 @@ if (store.pos) {
 }
 
 let saveT = 0;
+function favSignature(f) {
+  try { return JSON.stringify(f || {}); } catch (e) { return ""; }
+}
+function refreshFavUI() {
+  const count = Object.keys(state.fav).length;
+  const cnt = document.getElementById("favcnt");
+  if (cnt) cnt.textContent = count;
+  document.querySelectorAll(".fav[data-fk]").forEach(x => {
+    const k = favKeyOf(x.dataset.fk || x.dataset.k);
+    const on = !!state.fav[k];
+    x.classList.toggle("on", on);
+    x.textContent = on ? "♥" : "♡";
+  });
+  const lbf = document.getElementById("lbfav");
+  if (lbf && lbf.dataset.fk) lbf.textContent = state.fav[favKeyOf(lbf.dataset.fk)] ? "取消收藏" : "收藏";
+  if (state.fg && state.fg !== "__none" && !store.groups.some(g => g.id === state.fg)) state.fg = "";
+  if (state.favOnly) apply();
+}
+function syncSharedFromStorage(render) {
+  let fresh;
+  try { fresh = readStore(); } catch (e) { return false; }
+  const oldFav = favSignature(store.fav), oldGroups = favSignature(store.groups);
+  store.fav = fresh.fav;
+  store.groups = fresh.groups;
+  state.fav = store.fav;
+  store.v = fresh.v || store.v;
+  if (state.fg && state.fg !== "__none" && !store.groups.some(g => g.id === state.fg)) state.fg = "";
+  const changed = oldFav !== favSignature(store.fav) || oldGroups !== favSignature(store.groups);
+  if (changed && render !== false) refreshFavUI();
+  return changed;
+}
+function commitShared(mutator) {
+  const fresh = readStore();
+  fresh.fav = fresh.fav || {};
+  fresh.groups = Array.isArray(fresh.groups) ? fresh.groups : [];
+  mutator(fresh);
+  fresh.fav = fresh.fav || {};
+  fresh.groups = Array.isArray(fresh.groups) ? fresh.groups : [];
+  fresh.v = 5;
+  localStorage.setItem(LS, JSON.stringify(fresh));
+  const oldFav = favSignature(store.fav), oldGroups = favSignature(store.groups);
+  store.fav = fresh.fav;
+  store.groups = fresh.groups;
+  state.fav = store.fav;
+  store.ui = fresh.ui || store.ui;
+  store.pos = fresh.pos || store.pos;
+  store.v = fresh.v;
+  if (state.fg && state.fg !== "__none" && !store.groups.some(g => g.id === state.fg)) state.fg = "";
+  const changed = oldFav !== favSignature(store.fav) || oldGroups !== favSignature(store.groups);
+  if (changed) refreshFavUI();
+  return fresh;
+}
 function firstVisibleKey() {
   const hh = (document.querySelector("header") || { offsetHeight: 60 }).offsetHeight + 10;
   const nodes = document.querySelectorAll("#main .card");
@@ -2392,27 +2445,39 @@ function firstVisibleKey() {
 }
 function saveNow() {
   try {
-    store.fav = state.fav;
-    store.groups = store.groups || [];
-    store.ui = store.ui || {};
-    store.ui.hideZh = state.hideZh;
-  store.ui.hideGo = state.hideGo;
-  store.ui.expName = state.expName || "";
-  store.ui.sort = state.sort;
-  store.ui.scope = state.scope;
-  store.ui.showLow = state.showLow; store.ui.sv = 2;
-    store.pos = { y: Math.round(window.scrollY), k: state.favOnly ? "" : firstVisibleKey(),
+    const fresh = readStore();
+    fresh.fav = fresh.fav || {};
+    fresh.groups = Array.isArray(fresh.groups) ? fresh.groups : [];
+    fresh.ui = fresh.ui || {};
+    fresh.ui.hideZh = state.hideZh;
+    fresh.ui.hideGo = state.hideGo;
+    fresh.ui.expName = state.expName || "";
+    fresh.ui.sort = state.sort;
+    fresh.ui.scope = state.scope;
+    fresh.ui.showLow = state.showLow; fresh.ui.sv = 2;
+    fresh.pos = { y: Math.round(window.scrollY), k: state.favOnly ? "" : firstVisibleKey(),
                   q: state.q, sel: [...state.sel], cap: state.cap,
                   scale: state.scale, tocClosed: state.tocClosed, hideZh: state.hideZh, v: 5 };
-    store.v = 5;
-    localStorage.setItem(LS, JSON.stringify(store));
+    fresh.v = 5;
+    localStorage.setItem(LS, JSON.stringify(fresh));
+    store.fav = fresh.fav;
+    store.groups = fresh.groups;
+    state.fav = store.fav;
+    store.ui = fresh.ui;
+    store.pos = fresh.pos;
+    store.v = fresh.v;
+    if (state.fg && state.fg !== "__none" && !store.groups.some(g => g.id === state.fg)) state.fg = "";
   } catch (e) {}
 }
 function saveLater() { clearTimeout(saveT); saveT = setTimeout(saveNow, 350); }
 addEventListener("scroll", saveLater, { passive: true });
 addEventListener("beforeunload", saveNow);
 addEventListener("pagehide", saveNow);
-document.addEventListener("visibilitychange", () => { if (document.hidden) saveNow(); });
+addEventListener("storage", e => { if (e.key === LS || e.key === null) syncSharedFromStorage(true); });
+addEventListener("focus", () => syncSharedFromStorage(true));
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) saveNow(); else syncSharedFromStorage(true);
+});
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 function keyOf(it, sec) { if (!it._k) it._k = it.b || ("x" + (it.t + it.a).split("").reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7)); return sec ? (sec.key + "|" + it._k) : it._k; }
@@ -2686,21 +2751,28 @@ function bindFavBar() {
     const name = prompt("新建收藏分类的名称：", "");
     if (!name || !name.trim()) return;
     const id = "g" + Date.now().toString(36);
-    groupsOf().push({ id: id, name: name.trim() });
-    state.fg = id; saveNow(); apply();
+    commitShared(fresh => {
+      fresh.groups.push({ id: id, name: name.trim() });
+      state.fg = id;
+    });
   };
   if (g("gRen")) g("gRen").onclick = () => {
     const grp = groupsOf().find(x => x.id === state.fg); if (!grp) return;
     const name = prompt("重命名分类：", grp.name);
     if (!name || !name.trim()) return;
-    grp.name = name.trim(); saveNow(); apply();
+    commitShared(fresh => {
+      const cur = fresh.groups.find(x => x.id === grp.id);
+      if (cur) cur.name = name.trim();
+    });
   };
   if (g("gDel")) g("gDel").onclick = () => {
     const grp = groupsOf().find(x => x.id === state.fg); if (!grp) return;
     if (!confirm("删除分类「" + grp.name + "」？里面的书会回到「未分类」。")) return;
-    store.groups = groupsOf().filter(x => x.id !== grp.id);
-    Object.keys(state.fav).forEach(k => { if (state.fav[k] && state.fav[k].g === grp.id) delete state.fav[k].g; });
-    state.fg = ""; saveNow(); apply();
+    commitShared(fresh => {
+      fresh.groups = fresh.groups.filter(x => x.id !== grp.id);
+      Object.keys(fresh.fav).forEach(k => { if (fresh.fav[k] && fresh.fav[k].g === grp.id) delete fresh.fav[k].g; });
+      state.fg = "";
+    });
   };
 }
 
@@ -3063,20 +3135,13 @@ document.addEventListener("click", e => {
 
 function toggleFav(k) {
   k = favKeyOf(k);
-  if (state.fav[k]) delete state.fav[k];
-  else {
-    const it = byKey[k] && byKey[k].it;
-    state.fav[k] = it ? { k: k, t: it.t, z: it.z, a: it.a } : { k: k };
-  }
-  if (state.favOnly) apply();
-  else {
-    document.querySelectorAll('.fav[data-fk="' + CSS.escape(k) + '"]').forEach(x => {
-      const on = !!state.fav[k];
-      x.classList.toggle("on", on); x.textContent = on ? "♥" : "♡";
-    });
-    document.getElementById("favcnt").textContent = Object.keys(state.fav).length;
-  }
-  saveNow();
+  commitShared(fresh => {
+    if (fresh.fav[k]) delete fresh.fav[k];
+    else {
+      const it = byKey[k] && byKey[k].it;
+      fresh.fav[k] = it ? { k: k, t: it.t, z: it.z, a: it.a } : { k: k };
+    }
+  });
 }
 
 /* 灯箱 */
@@ -3271,6 +3336,7 @@ function openLb(k, secKey) {
   document.getElementById("lbcopy").onclick = () => copyText(it.t, "书名已复制");
   const fb = document.getElementById("lbfav");
   const fk = keyOf(it);
+  fb.dataset.fk = fk;
   fb.textContent = state.fav[fk] ? "取消收藏" : "收藏";
   fb.onclick = () => { toggleFav(fk); fb.textContent = state.fav[fk] ? "取消收藏" : "收藏"; };
   lb.classList.add("on");
@@ -3918,20 +3984,33 @@ function openGMenu(anchor, k) {
   gmenu.onclick = ev => {
     const b = ev.target.closest("button");
     if (!b) return;
-    state.fav[k] = state.fav[k] || { k: k };
     if (b.dataset.new) {
       const name = prompt("新建收藏分类的名称：", "");
       if (!name || !name.trim()) { closeGMenu(); return; }
       const id = "g" + Date.now().toString(36);
-      groupsOf().push({ id: id, name: name.trim() });
-      state.fav[k].g = id;
-    } else if (b.dataset.g) {
-      state.fav[k].g = b.dataset.g;
-    } else {
-      delete state.fav[k].g;
+      const gname = name.trim();
+      commitShared(fresh => {
+        fresh.fav[k] = fresh.fav[k] || { k: k };
+        fresh.groups.push({ id: id, name: gname });
+        fresh.fav[k].g = id;
+      });
+      closeGMenu();
+      toast("已归类：" + gname);
+      return;
     }
-    closeGMenu(); saveNow(); apply();
-    toast("已归类：" + (state.fav[k].g ? (groupsOf().find(g => g.id === state.fav[k].g) || {}).name : "未分类"));
+    let gname = "";
+    commitShared(fresh => {
+      fresh.fav[k] = fresh.fav[k] || { k: k };
+      if (b.dataset.g) {
+        fresh.fav[k].g = b.dataset.g;
+        const gg = fresh.groups.find(g => g.id === b.dataset.g);
+        gname = gg ? gg.name : "";
+      } else {
+        delete fresh.fav[k].g;
+      }
+    });
+    closeGMenu();
+    toast("已归类：" + (gname || "未分类"));
   };
 }
 document.addEventListener("click", e => {
